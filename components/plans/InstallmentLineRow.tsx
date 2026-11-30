@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { payInstallment } from "@/app/plans-actions";
-import { dueLabel, formatMoney, parseISODate } from "@/lib/format";
+import { dueLabel, formatMoney, monthName, parseISODate } from "@/lib/format";
 import type { InstallmentLine } from "@/lib/schedule";
 import { PayButton } from "./PayButton";
 import { StatusPill } from "./StatusPill";
@@ -16,7 +16,7 @@ export function InstallmentLineRow({ line, currency, today, back }: { line: Inst
         <span className="block truncate font-semibold">{plan.name}</span>
         <span className={`mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs ${overdue ? "font-semibold text-coral" : "text-muted"}`}>
           {line.paid && <StatusPill />}
-          Month {line.seq} of {plan.months_total} · {line.paid ? shortDate(line.date) : line.payable ? dueLabel(line.date) : shortDate(line.date)}
+          {line.paid ? shortDate(line.date) : line.payable ? dueLabel(line.date) : `Due ${shortDate(line.date)}`}
           {plan.note ? ` · ${plan.note}` : ""}
         </span>
       </Link>
@@ -26,7 +26,7 @@ export function InstallmentLineRow({ line, currency, today, back }: { line: Inst
           <input type="hidden" name="id" value={plan.id} />
           <input type="hidden" name="seq" value={line.seq} />
           <input type="hidden" name="back" value={back} />
-          <PayButton ariaLabel={`Pay ${plan.name} month ${line.seq}`} />
+          <PayButton ariaLabel={`Pay ${plan.name} for ${monthName(line.date)}`} />
         </form>
       )}
     </li>

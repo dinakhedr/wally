@@ -4,7 +4,7 @@ import { deleteInstallment } from "@/app/plans-actions";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { BackHeader } from "@/components/forms/BackHeader";
 import { getInstallments, getProfile } from "@/lib/data";
-import { formatMoney, parseISODate } from "@/lib/format";
+import { formatMoney, monthName } from "@/lib/format";
 import { requireUser } from "@/lib/supabase/server";
 import { getToday } from "@/lib/today";
 import { InstallmentForm } from "./InstallmentForm";
@@ -39,10 +39,7 @@ export default async function InstallmentPage({ params }: { params: Promise<{ id
               <ul className="mt-2 divide-y divide-line text-sm">
                 {history.map((p) => (
                   <li key={p.seq} className="flex justify-between py-2.5">
-                    <span>
-                      Month {p.seq} ·{" "}
-                      {parseISODate(p.due_on).toLocaleDateString("en", { month: "short", year: "numeric" })}
-                    </span>
+                    <span>{monthName(p.due_on, true)}</span>
                     <span className="font-semibold tabular-nums">{formatMoney(p.amount, profile.currency)}</span>
                   </li>
                 ))}

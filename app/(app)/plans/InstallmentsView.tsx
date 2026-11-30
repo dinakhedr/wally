@@ -4,7 +4,7 @@ import { payInstallment, undoInstallmentPayment } from "@/app/plans-actions";
 import { Card } from "@/components/Card";
 import { MonthList } from "@/components/plans/MonthList";
 import { PayButton } from "@/components/plans/PayButton";
-import { formatMoney, parseISODate } from "@/lib/format";
+import { formatMoney, monthName, parseISODate } from "@/lib/format";
 import { installmentStatus, monthLabel, monthOf, type InstallmentRow, type InstallmentStatus } from "@/lib/plans";
 import { installmentSchedule } from "@/lib/schedule";
 
@@ -142,14 +142,18 @@ function PlanCard({ plan, currency, payable, today }: { plan: InstallmentStatus;
             <form action={payInstallment}>
               <input type="hidden" name="id" value={plan.id} />
               <input type="hidden" name="seq" value={plan.nextSeq ?? ""} />
-              <PayButton label={`Pay month ${plan.nextSeq}`} />
+              <PayButton label={`Pay ${monthName(plan.nextDue!)}`} />
             </form>
           ) : (
             plan.nextDue && <span className="text-xs text-muted">Next {shortDate(plan.nextDue)}</span>
           )}
         </div>
       </div>
-      {overdue && <p className="mt-2 text-xs font-semibold text-coral">Month {plan.nextSeq} was due {shortDate(plan.nextDue!)}</p>}
+      {overdue && (
+        <p className="mt-2 text-xs font-semibold text-coral">
+          {monthName(plan.nextDue!)} payment was due {shortDate(plan.nextDue!)}
+        </p>
+      )}
     </Card>
   );
 }

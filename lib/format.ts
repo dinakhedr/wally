@@ -63,3 +63,8 @@ export function dueLabel(iso: string) {
 }
 
 export const CURRENCIES = ["EGP", "USD", "EUR", "GBP", "SAR", "AED", "KWD", "QAR", "CAD", "AUD"];
+
+/** "November", or "November 2027" when `withYear` is set. */
+export function monthName(iso: string, withYear = false) {
+  return parseISODate(iso).toLocaleDateString("en", { month: "long", ...(withYear ? { year: "numeric" } : {}) });
+}
