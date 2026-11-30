@@ -186,8 +186,12 @@ export async function getBillPayments(supabase: SupabaseClient, from: string, to
 }
 
 export async function getInstallmentPayments(supabase: SupabaseClient, from: string, to: string): Promise<InstallmentPayment[]> {
-  const { data } = await supabase.from("installment_payments").select("amount, due_on").gte("due_on", from).lte("due_on", to);
-  return (data ?? []).map((p: Row) => ({ amount: Number(p.amount), due_on: p.due_on }));
+  const { data } = await supabase
+    .from("installment_payments")
+    .select("amount, due_on, plan:installments(name)")
+    .gte("due_on", from)
+    .lte("due_on", to);
+  return (data ?? []).map((p: Row) => ({ amount: Number(p.amount), due_on: p.due_on, name: p.plan?.name }));
 }
 
 export type Goal = { id: string; name: string; emoji: string; target: number; saved: number; target_date: string | null };

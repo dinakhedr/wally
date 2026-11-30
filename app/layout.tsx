@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { cookies } from "next/headers";
+import { Suspense } from "react";
+import { NavProgress } from "@/components/NavProgress";
 import { TimezoneCookie } from "@/components/TimezoneCookie";
 import "./globals.css";
 
@@ -50,6 +52,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" className={jakarta.variable} data-theme={theme}>
       <body className="min-h-dvh font-sans antialiased">
         <TimezoneCookie />
+        <Suspense fallback={null}>
+          <NavProgress />
+        </Suspense>
         {children}
       </body>
     </html>

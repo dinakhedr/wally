@@ -7,6 +7,7 @@ import { FREQUENCY_LABEL } from "@/lib/plans";
 import type { BillLine } from "@/lib/schedule";
 import { PayButton } from "./PayButton";
 import { StatusPill } from "./StatusPill";
+import { PendingButton } from "@/components/PendingButton";
 
 const shortDate = (iso: string) => parseISODate(iso).toLocaleDateString("en", { day: "numeric", month: "short" });
 
@@ -46,9 +47,9 @@ export function BillLineRow({ line, currency, today, back }: { line: BillLine; c
         <form action={undoBillPayment}>
           <input type="hidden" name="payment_id" value={line.paymentId} />
           <input type="hidden" name="back" value={back} />
-          <button aria-label={`Undo ${bill.name} payment`} className="rounded-full p-1.5 text-muted">
+          <PendingButton iconOnly aria-label={`Undo ${bill.name} payment`} className="rounded-full p-1.5 text-muted">
             <Undo2 size={16} />
-          </button>
+          </PendingButton>
         </form>
       )}
     </li>

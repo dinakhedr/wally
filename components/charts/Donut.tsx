@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { formatMoney } from "@/lib/format";
 
-export type Slice = { key: string; label: string; emoji: string; amount: number };
+/** `color` pins a slice to a colour (e.g. Installments = green, as in the spending card). */
+export type Slice = { key: string; label: string; emoji: string; amount: number; color?: string };
 
 const SLOTS = ["var(--cat-1)", "var(--cat-2)", "var(--cat-3)", "var(--cat-4)", "var(--cat-5)", "var(--cat-6)"];
 const OTHER = "var(--cat-other)";
@@ -18,7 +19,11 @@ export function Donut({ slices, currency, total }: { slices: Slice[]; currency: 
   const shown = rest.length
     ? [...top, { key: "__other", label: `Other (${rest.length})`, emoji: "•", amount: rest.reduce((n, s) => n + s.amount, 0) }]
     : top;
-  const colors = shown.map((s, i) => (s.key === "__other" ? OTHER : SLOTS[i]));
+  // Pinned colours first; everything else takes the remaining slots in order.
+  const pinned = new Set(shown.map((s) => ("color" in s ? s.color : undefined)).filter(Boolean));
+  const free = SLOTS.filter((c) => !pinned.has(c));
+  let next = 0;
+  const colors = shown.map((s) => (s.key === "__other" ? OTHER : ("color" in s && s.color) || free[next++ % free.length]));
   const [active, setActive] = useState<number | null>(null);
 
   const R = 70;

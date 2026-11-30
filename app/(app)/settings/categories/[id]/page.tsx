@@ -7,6 +7,7 @@ import { getProfile } from "@/lib/data";
 import { requireUser } from "@/lib/supabase/server";
 import type { Category } from "@/lib/types";
 import { CategoryForm } from "./CategoryForm";
+import { PendingButton } from "@/components/PendingButton";
 
 export default async function CategoryPage({
   params,
@@ -47,9 +48,9 @@ export default async function CategoryPage({
           <form action={setCategoryArchived}>
             <input type="hidden" name="id" value={category.id} />
             <input type="hidden" name="archived" value={String(!category.archived)} />
-            <button className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-bold ring-1 ring-line">
+            <PendingButton className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-bold ring-1 ring-line">
               {category.archived ? <Eye size={18} /> : <EyeOff size={18} />} {category.archived ? "Show again" : "Hide"}
-            </button>
+            </PendingButton>
           </form>
           <ConfirmButton
             action={deleteCategory}

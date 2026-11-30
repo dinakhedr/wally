@@ -5,10 +5,12 @@ import { Donut } from "@/components/charts/Donut";
 import { SpendCalendar } from "@/components/charts/SpendCalendar";
 import { EntryRow } from "@/components/EntryRow";
 import { formatMoney } from "@/lib/format";
-import { categorySpend, dailySpend, monthTotals } from "@/lib/insights";
+import { categoryItems, categorySpend, dailySpend, incomeByMonth, monthTotals } from "@/lib/insights";
 import { addMonths, monthLabel, monthOf } from "@/lib/plans";
 import type { Category } from "@/lib/types";
-import { SpendSplit, type Shared } from "./shared";
+import { type Shared } from "./shared";
+import { CategoryList } from "./CategoryList";
+import { TotalsCard } from "./TotalsCard";
 
 export function SpendingView({
   entries,
@@ -78,13 +80,11 @@ export function SpendingView({
         </div>
       </div>
 
-      <Card>
-        <p className="text-xs font-bold uppercase tracking-wide text-muted">Total spending</p>
-        <p className="mt-1 text-3xl font-extrabold tabular-nums">{formatMoney(Math.round(totals.spending), currency)}</p>
-        <div className="mt-4">
-          <SpendSplit expenses={totals.expenses} bills={totals.bills} installments={totals.installments} currency={currency} />
-        </div>
-      </Card>
+      <TotalsCard
+        currency={currency}
+        spending={{ total: totals.spending, expenses: totals.expenses, bills: totals.bills, installments: totals.installments }}
+        income={incomeByMonth([month], entries)[month] ?? []}
+      />
 
       <Card>
         <SectionTitle>By category</SectionTitle>
@@ -92,7 +92,16 @@ export function SpendingView({
           <Donut
             currency={currency}
             total={totals.spending}
-            slices={cats.filter((c) => c.amount > 0).map((c) => ({ key: c.key, label: c.name, emoji: c.emoji, amount: c.amount }))}
+            slices={cats
+              .filter((c) => c.amount > 0)
+              .map((c) => ({
+                key: c.key,
+                label: c.name,
+                emoji: c.emoji,
+                amount: c.amount,
+                // Same colours as the spending card: installments green, bills orange.
+                color: c.name === "Installments" ? "var(--cat-3)" : c.name === "Bills" ? "var(--cat-2)" : undefined,
+              }))}
           />
         ) : (
           <p className="py-4 text-sm text-muted">No spending this month yet.</p>
@@ -102,25 +111,24 @@ export function SpendingView({
       {cats.length > 0 && (
         <Card>
           <SectionTitle>Compared with {monthLabel(prevMonth)}</SectionTitle>
-          <ul className="divide-y divide-line text-sm">
-            {cats.map((c) => {
+          <CategoryList
+            currency={currency}
+            monthText={monthLabel(month, { year: true })}
+            items={categoryItems(month, entries, billPayments, installmentPayments)}
+            rows={cats.map((c) => {
               const diff = c.amount - c.previous;
-              return (
-                <li key={c.key} className="flex items-center gap-3 py-2.5">
-                  <span aria-hidden>{c.emoji}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{c.name}</span>
-                    <span className="block text-xs text-muted tabular-nums">
-                      {diff === 0
-                        ? "Same as last month"
-                        : `${diff > 0 ? "▲" : "▼"} ${formatMoney(Math.round(Math.abs(diff)), currency)} vs ${monthLabel(prevMonth).slice(0, 3)}`}
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-bold tabular-nums">{formatMoney(Math.round(c.amount), currency)}</span>
-                </li>
-              );
+              return {
+                key: c.key,
+                name: c.name,
+                emoji: c.emoji,
+                amount: c.amount,
+                diffText:
+                  diff === 0
+                    ? "Same as last month"
+                    : `${diff > 0 ? "▲" : "▼"} ${formatMoney(Math.round(Math.abs(diff)), currency)} vs ${monthLabel(prevMonth).slice(0, 3)}`,
+              };
             })}
-          </ul>
+          />
         </Card>
       )}
 

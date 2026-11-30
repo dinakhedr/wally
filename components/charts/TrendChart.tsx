@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { formatCompact, formatMoney } from "@/lib/format";
-import type { MonthTotals } from "@/lib/insights";
+import type { IncomeSource, MonthTotals } from "@/lib/insights";
 import { niceTicks, shortMonth } from "./scale";
 
 const longMonth = (month: string) =>
@@ -14,7 +14,18 @@ const longMonth = (month: string) =>
  * Income vs spending per month, one shared axis. Switch between the last 6
  * months and this year (January to now); tap a month for its totals.
  */
-export function TrendChart({ six, year, currency }: { six: MonthTotals[]; year: MonthTotals[]; currency: string }) {
+export function TrendChart({
+  six,
+  year,
+  income,
+  currency,
+}: {
+  six: MonthTotals[];
+  year: MonthTotals[];
+  /** Income by category for each month, for the pop-up. */
+  income: Record<string, IncomeSource[]>;
+  currency: string;
+}) {
   const [range, setRange] = useState<"six" | "year">("six");
   const [open, setOpen] = useState<MonthTotals | null>(null);
   const data = range === "six" ? six : year;
@@ -109,12 +120,22 @@ export function TrendChart({ six, year, currency }: { six: MonthTotals[]; year: 
       ) : null}
       <p className="mt-2 text-center text-xs text-muted">Tap a month for its totals</p>
 
-      {open && <MonthSheet month={open} currency={currency} onClose={() => setOpen(null)} />}
+      {open && <MonthSheet month={open} income={income[open.month] ?? []} currency={currency} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
-function MonthSheet({ month, currency, onClose }: { month: MonthTotals; currency: string; onClose: () => void }) {
+function MonthSheet({
+  month,
+  income,
+  currency,
+  onClose,
+}: {
+  month: MonthTotals;
+  income: IncomeSource[];
+  currency: string;
+  onClose: () => void;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
@@ -150,20 +171,36 @@ function MonthSheet({ month, currency, onClose }: { month: MonthTotals; currency
             <p className="mt-1 text-lg font-extrabold tabular-nums">{fmt(month.spending)}</p>
           </div>
         </div>
-        <dl className="mt-3 space-y-1 pl-1 text-sm text-muted">
-          {(
-            [
-              ["Expenses", month.expenses],
-              ["Bills", month.bills],
-              ["Installments", month.installments],
-            ] as const
-          ).map(([label, value]) => (
-            <div key={label} className="flex justify-between">
-              <dt>{label}</dt>
-              <dd className="tabular-nums">{fmt(value)}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="mt-3 grid max-h-[40vh] grid-cols-2 gap-3 overflow-y-auto text-sm">
+          <dl className="space-y-1 pl-1">
+            {income.length ? (
+              income.map((s) => (
+                <div key={s.name}>
+                  <dt className="truncate text-muted">
+                    {s.emoji} {s.name}
+                  </dt>
+                  <dd className="font-semibold tabular-nums">{fmt(s.amount)}</dd>
+                </div>
+              ))
+            ) : (
+              <p className="text-muted">No income</p>
+            )}
+          </dl>
+          <dl className="space-y-1 pl-1">
+            {(
+              [
+                ["Expenses", month.expenses],
+                ["Bills", month.bills],
+                ["Installments", month.installments],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-muted">{label}</dt>
+                <dd className="font-semibold tabular-nums">{fmt(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
         <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
           <span className="font-bold">{month.savings >= 0 ? "Saved" : "Overspent"}</span>
           <span className="text-lg font-extrabold tabular-nums">

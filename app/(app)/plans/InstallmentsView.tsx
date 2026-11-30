@@ -7,6 +7,7 @@ import { PayButton } from "@/components/plans/PayButton";
 import { formatMoney, monthName, parseISODate } from "@/lib/format";
 import { installmentStatus, monthLabel, monthOf, type InstallmentRow, type InstallmentStatus } from "@/lib/plans";
 import { installmentSchedule } from "@/lib/schedule";
+import { PendingButton } from "@/components/PendingButton";
 
 const monthYear = (iso: string) => parseISODate(iso).toLocaleDateString("en", { month: "short", year: "numeric" });
 const shortDate = (iso: string) => parseISODate(iso).toLocaleDateString("en", { day: "numeric", month: "short" });
@@ -133,9 +134,9 @@ function PlanCard({ plan, currency, payable, today }: { plan: InstallmentStatus;
           {plan.paidCount > 0 && (
             <form action={undoInstallmentPayment}>
               <input type="hidden" name="id" value={plan.id} />
-              <button aria-label={`Undo last ${plan.name} payment`} className="rounded-full p-2 text-muted">
+              <PendingButton iconOnly aria-label={`Undo last ${plan.name} payment`} className="rounded-full p-2 text-muted">
                 <Undo2 size={16} />
-              </button>
+              </PendingButton>
             </form>
           )}
           {payable ? (

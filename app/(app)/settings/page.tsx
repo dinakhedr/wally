@@ -10,6 +10,7 @@ import { Toast } from "@/components/Toast";
 import { getProfile } from "@/lib/data";
 import { CURRENCIES } from "@/lib/format";
 import { requireUser } from "@/lib/supabase/server";
+import { PendingButton } from "@/components/PendingButton";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
   const { saved } = await searchParams;
@@ -48,7 +49,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               className="mt-1 w-full rounded-2xl bg-card-2 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
             />
           </label>
-          <button className="mt-5 w-full rounded-2xl bg-violet py-3.5 font-bold text-white">Save</button>
+          <PendingButton pendingLabel="Saving…" className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-violet py-3.5 font-bold text-white">
+            Save
+          </PendingButton>
         </Card>
       </form>
 
@@ -80,9 +83,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       </Link>
 
       <form action={signOut} className="mt-4">
-        <button className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-bold text-coral ring-1 ring-line">
+        <PendingButton pendingLabel="Signing out…" className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-bold text-coral ring-1 ring-line">
           <LogOut size={18} /> Sign out
-        </button>
+        </PendingButton>
       </form>
 
       <DangerZone />

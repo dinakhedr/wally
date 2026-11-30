@@ -8,6 +8,7 @@ import { formatMoney, parseISODate } from "@/lib/format";
 import { requireUser } from "@/lib/supabase/server";
 import { getToday } from "@/lib/today";
 import { BillForm } from "./BillForm";
+import { PendingButton } from "@/components/PendingButton";
 
 export default async function BillPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -33,9 +34,9 @@ export default async function BillPage({ params }: { params: Promise<{ id: strin
             <form action={setBillActive}>
               <input type="hidden" name="id" value={bill.id} />
               <input type="hidden" name="active" value={String(!bill.active)} />
-              <button className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-bold ring-1 ring-line">
+              <PendingButton className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-bold ring-1 ring-line">
                 {bill.active ? <Pause size={18} /> : <Play size={18} />} {bill.active ? "Pause" : "Resume"}
-              </button>
+              </PendingButton>
             </form>
             <ConfirmButton action={deleteBill} id={bill.id} message={`Delete ${bill.name} and its payment history?`}>
               <Trash2 size={18} /> Delete

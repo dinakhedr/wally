@@ -58,12 +58,14 @@ Tabs: **Overview · Spending · Months** (“Insights revamp” row on the desig
 - **Overview**: income / spending / saved vs. last month; **trend chart** with a
   “6 months | This year” switch (6 months default; This year = January to now,
   with the year's income / spent / saved) — tap a month for a pop-up with its
-  income, spending (expenses / bills / installments), saved and a link to its
-  Spending page; where it went; savings for the last 6 months; the year ahead;
+  income (by category), spending (expenses / bills / installments), saved and a
+  link to its Spending page; where it went; savings for the last 6 months; the year ahead;
   daily pace; **goals**; tips.
 - **Spending**: any month, past or future; first row **Total income** and
-  **Total savings**, then total spending and its split; donut by category;
-  categories vs. last month; budgets; spending calendar; biggest expenses.
+  **Total savings**, then a totals card with **Spending | Income** tabs
+  (spending split / income by category); donut by category (Installments green,
+  Bills orange, as in the totals card); categories vs. last month — tap one for
+  a pop-up of everything spent in it; budgets; spending calendar; biggest expenses.
 - **Months** (table, “Months B”): a year (‹ year ›) as a table — Income,
   Spending, Saved per month; tick months (or Select all) to see their combined
   totals and monthly average. Upcoming months are greyed out.
@@ -100,6 +102,12 @@ period. They stay separate in the data; Home's “Left to spend” and Activity'
 Settings → Appearance: System (default), Light or Dark. Saved per device in a
 `theme` cookie and applied server-side (`<html data-theme>`), so there's no
 flash; the status-bar colour follows it.
+
+### Feedback while working
+A thin progress bar runs across the top from any in-app link tap until the next
+screen shows; every action button (Pay, Undo, Delete, Pause, Hide, Save, Sign
+out, Add) disables and shows a spinner while it runs, so nothing can be sent
+twice. Pay buttons name the exact month and the server refuses months not due.
 
 ### Speed
 Session checks use `getClaims()` (local JWT verification) instead of a Supabase

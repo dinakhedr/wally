@@ -2,7 +2,7 @@ import { Card, SectionTitle } from "@/components/Card";
 import { TrendChart } from "@/components/charts/TrendChart";
 import type { Goal } from "@/lib/data";
 import { formatMoney, parseISODate } from "@/lib/format";
-import { categorySpend, monthTotals, tips } from "@/lib/insights";
+import { categorySpend, incomeByMonth, monthTotals, tips } from "@/lib/insights";
 import { addMonths, installmentStatus, monthLabel, monthOf, type InstallmentRow } from "@/lib/plans";
 import type { Category } from "@/lib/types";
 import { Goals, SavingsTrend } from "./SavingsSections";
@@ -29,6 +29,7 @@ export function OverviewView({
 }) {
   const series = monthTotals(months, entries, billPayments, installmentPayments);
   const yearSeries = monthTotals(yearMonths, entries, billPayments, installmentPayments);
+  const incomeSources = incomeByMonth([...new Set([...yearMonths, ...months])], entries);
   const current = series[series.length - 1];
   const previous = series[series.length - 2];
   const fmt = (n: number) => formatMoney(n, currency);
@@ -80,7 +81,7 @@ export function OverviewView({
       </div>
 
       <Card>
-        <TrendChart six={series} year={yearSeries} currency={currency} />
+        <TrendChart six={series} year={yearSeries} income={incomeSources} currency={currency} />
       </Card>
 
       <Card>

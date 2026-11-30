@@ -1,5 +1,7 @@
 "use client";
 
+import { PendingButton } from "@/components/PendingButton";
+
 /** A submit button that asks before running a destructive server action. */
 export function ConfirmButton({
   action,
@@ -20,9 +22,9 @@ export function ConfirmButton({
       }}
     >
       <input type="hidden" name="id" value={id} />
-      <button className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-bold text-coral ring-1 ring-coral/40">
+      <PendingButton pendingLabel="Deleting…" className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 font-bold text-coral ring-1 ring-coral/40">
         {children}
-      </button>
+      </PendingButton>
     </form>
   );
 }

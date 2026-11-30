@@ -7,6 +7,7 @@ import type { Goal } from "@/lib/data";
 import { formatMoney, parseISODate } from "@/lib/format";
 import type { MonthTotals } from "@/lib/insights";
 import { installmentStatus, monthOf, type InstallmentRow } from "@/lib/plans";
+import { PendingButton } from "@/components/PendingButton";
 
 const monthsBetween = (a: string, b: string) =>
   (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + (Number(b.slice(5, 7)) - Number(a.slice(5, 7)));
@@ -119,7 +120,9 @@ export function Goals({ goals, currency }: { goals: Goal[]; currency: string }) 
                         aria-label={`Add money to ${g.name}`}
                         className="w-24 rounded-xl bg-card-2 px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-violet"
                       />
-                      <button className="rounded-xl bg-violet px-3 py-1.5 text-xs font-bold text-white">Add</button>
+                      <PendingButton iconOnly className="flex min-w-11 items-center justify-center rounded-xl bg-violet px-3 py-1.5 text-xs font-bold text-white">
+                        Add
+                      </PendingButton>
                     </form>
                   </div>
                 </li>

@@ -6,7 +6,7 @@ import { monthOf } from "./plans";
 import type { Entry, Tint } from "./types";
 
 export type BillPayment = { amount: number; due_on: string; category: { name: string; emoji: string; color: Tint } | null; name: string };
-export type InstallmentPayment = { amount: number; due_on: string };
+export type InstallmentPayment = { amount: number; due_on: string; name?: string };
 
 export type MonthTotals = {
   month: string;
@@ -119,4 +119,60 @@ export function tips(opts: {
     out.push({ emoji: "👏", text: `You've spent ${format(previous.spending - current.spending)} less than last month so far.` });
   }
   return out.slice(0, 3);
+}
+
+export type IncomeSource = { name: string; emoji: string; amount: number };
+
+/** Income per category for each month, largest first. */
+export function incomeByMonth(months: string[], entries: Entry[]): Record<string, IncomeSource[]> {
+  const out: Record<string, IncomeSource[]> = {};
+  for (const month of months) {
+    const map = new Map<string, IncomeSource>();
+    for (const e of entries) {
+      if (e.kind !== "income" || monthOf(e.date) !== month) continue;
+      const name = e.category?.name ?? "Other";
+      const row = map.get(name) ?? { name, emoji: e.category?.emoji ?? "💰", amount: 0 };
+      row.amount += e.amount;
+      map.set(name, row);
+    }
+    out[month] = [...map.values()].sort((a, b) => b.amount - a.amount);
+  }
+  return out;
+}
+
+export type CategoryItem = { key: string; title: string; detail: string | null; date: string; amount: number; href: string | null };
+
+/**
+ * Everything spent in one month, grouped by the same category names as
+ * categorySpend(): expenses (editable), bill payments and installment payments.
+ */
+export function categoryItems(
+  month: string,
+  entries: Entry[],
+  bills: BillPayment[],
+  installments: InstallmentPayment[],
+): Record<string, CategoryItem[]> {
+  const out: Record<string, CategoryItem[]> = {};
+  const add = (category: string, item: CategoryItem) => (out[category] ??= []).push(item);
+  for (const e of entries) {
+    if (e.kind !== "expense" || monthOf(e.date) !== month) continue;
+    add(e.category?.name ?? "Uncategorised", {
+      key: `e-${e.id}`,
+      title: e.note || e.category?.name || "Expense",
+      detail: null,
+      date: e.date,
+      amount: e.amount,
+      href: `/activity/expense/${e.id}`,
+    });
+  }
+  bills.forEach((p, i) => {
+    if (monthOf(p.due_on) !== month) return;
+    add(p.category?.name ?? "Bills", { key: `b-${i}`, title: p.name, detail: "Bill", date: p.due_on, amount: p.amount, href: null });
+  });
+  installments.forEach((p, i) => {
+    if (monthOf(p.due_on) !== month) return;
+    add("Installments", { key: `i-${i}`, title: p.name ?? "Installment", detail: "Installment", date: p.due_on, amount: p.amount, href: null });
+  });
+  for (const list of Object.values(out)) list.sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
+  return out;
 }
