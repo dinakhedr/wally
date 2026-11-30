@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { Check, ChevronRight, Plus, Undo2 } from "lucide-react";
+import { ChevronRight, Plus, Undo2 } from "lucide-react";
 import { payInstallment, undoInstallmentPayment } from "@/app/plans-actions";
 import { Card } from "@/components/Card";
 import { MonthList } from "@/components/plans/MonthList";
+import { PayButton } from "@/components/plans/PayButton";
 import { formatMoney, parseISODate } from "@/lib/format";
 import { installmentStatus, monthLabel, monthOf, type InstallmentRow, type InstallmentStatus } from "@/lib/plans";
 import { installmentSchedule } from "@/lib/schedule";
@@ -140,9 +141,8 @@ function PlanCard({ plan, currency, payable, today }: { plan: InstallmentStatus;
           {payable ? (
             <form action={payInstallment}>
               <input type="hidden" name="id" value={plan.id} />
-              <button className="flex items-center gap-1 rounded-full bg-mint px-3 py-1.5 text-xs font-bold text-white">
-                <Check size={14} strokeWidth={3} /> Pay month {plan.nextSeq}
-              </button>
+              <input type="hidden" name="seq" value={plan.nextSeq ?? ""} />
+              <PayButton label={`Pay month ${plan.nextSeq}`} />
             </form>
           ) : (
             plan.nextDue && <span className="text-xs text-muted">Next {shortDate(plan.nextDue)}</span>

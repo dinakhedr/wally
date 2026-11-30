@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { Check } from "lucide-react";
 import { payInstallment } from "@/app/plans-actions";
 import { dueLabel, formatMoney, parseISODate } from "@/lib/format";
 import type { InstallmentLine } from "@/lib/schedule";
+import { PayButton } from "./PayButton";
 import { StatusPill } from "./StatusPill";
 
 const shortDate = (iso: string) => parseISODate(iso).toLocaleDateString("en", { day: "numeric", month: "short" });
@@ -24,10 +24,9 @@ export function InstallmentLineRow({ line, currency, today, back }: { line: Inst
       {line.payable && (
         <form action={payInstallment}>
           <input type="hidden" name="id" value={plan.id} />
+          <input type="hidden" name="seq" value={line.seq} />
           <input type="hidden" name="back" value={back} />
-          <button aria-label={`Pay ${plan.name} month ${line.seq}`} className="flex items-center gap-1 rounded-full bg-mint px-3 py-1.5 text-xs font-bold text-white">
-            <Check size={14} strokeWidth={3} /> Pay
-          </button>
+          <PayButton ariaLabel={`Pay ${plan.name} month ${line.seq}`} />
         </form>
       )}
     </li>

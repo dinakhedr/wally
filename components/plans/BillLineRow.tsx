@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { Check, Undo2 } from "lucide-react";
+import { Undo2 } from "lucide-react";
 import { settleBill, undoBillPayment } from "@/app/plans-actions";
 import { CategoryBubble } from "@/components/CategoryBubble";
 import { dueLabel, formatMoney, parseISODate } from "@/lib/format";
 import { FREQUENCY_LABEL } from "@/lib/plans";
 import type { BillLine } from "@/lib/schedule";
+import { PayButton } from "./PayButton";
 import { StatusPill } from "./StatusPill";
 
 const shortDate = (iso: string) => parseISODate(iso).toLocaleDateString("en", { day: "numeric", month: "short" });
@@ -36,10 +37,9 @@ export function BillLineRow({ line, currency, today, back }: { line: BillLine; c
       {line.kind === "due" && line.payable && (
         <form action={settleBill}>
           <input type="hidden" name="id" value={bill.id} />
+          <input type="hidden" name="due_on" value={line.date} />
           <input type="hidden" name="back" value={back} />
-          <button aria-label={`Mark ${bill.name} paid`} className="flex items-center gap-1 rounded-full bg-mint px-3 py-1.5 text-xs font-bold text-white">
-            <Check size={14} strokeWidth={3} /> Pay
-          </button>
+          <PayButton ariaLabel={`Mark ${bill.name} paid`} />
         </form>
       )}
       {line.kind === "paid" && line.undoable && (

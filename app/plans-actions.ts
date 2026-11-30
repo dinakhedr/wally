@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/supabase/server";
 import { addMonths, nextOccurrence, type Frequency } from "@/lib/plans";
+import { getToday } from "@/lib/today";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const FREQUENCIES: Frequency[] = ["weekly", "monthly", "quarterly", "yearly"];
@@ -59,13 +60,23 @@ export async function setBillActive(form: FormData) {
   done("/plans");
 }
 
-/** Records the bill's next occurrence as paid (or skipped) and moves it on. */
+/**
+ * Records one occurrence of a bill as paid (or skipped) and moves it on.
+ * The form names the occurrence (`due_on`); it is only recorded if it is still
+ * the bill's next one and its date has come, so a repeated or double-tapped
+ * request can never pay a later month.
+ */
 export async function settleBill(form: FormData) {
   const { supabase } = await requireUser();
   const id = String(form.get("id") ?? "");
+  const dueOn = String(form.get("due_on") ?? "");
   const status = form.get("status") === "skipped" ? "skipped" : "paid";
-  const { data: bill } = await supabase.from("recurring").select("amount, frequency, next_due").eq("id", id).single();
-  if (!bill) done("/plans");
+  const back = String(form.get("back") ?? "/plans");
+  const [{ data: bill }, today] = await Promise.all([
+    supabase.from("recurring").select("amount, frequency, next_due").eq("id", id).single(),
+    getToday(),
+  ]);
+  if (!bill || !ISO_DATE.test(dueOn) || bill.next_due !== dueOn || dueOn > today) done(back);
 
   await supabase
     .from("recurring_payments")
@@ -76,8 +87,9 @@ export async function settleBill(form: FormData) {
   await supabase
     .from("recurring")
     .update({ next_due: nextOccurrence(bill.next_due, bill.frequency as Frequency) })
-    .eq("id", id);
-  done(String(form.get("back") ?? "/plans"));
+    .eq("id", id)
+    .eq("next_due", dueOn); // only if nothing else moved it meanwhile
+  done(back);
 }
 
 /** Undo the most recent payment of a bill: deletes it and moves next_due back. */
@@ -117,6 +129,14 @@ export async function saveInstallment(_prev: FormState, form: FormData): Promise
   if (id) {
     const { error } = await supabase.from("installments").update(row).eq("id", id);
     if (error) return { error: "Couldn’t save. Please try again." };
+    // Paid months follow the (possibly new) first payment date: month N is due
+    // first_due + N−1 months.
+    const { data: payments } = await supabase.from("installment_payments").select("id, seq, due_on").eq("installment_id", id);
+    await Promise.all(
+      (payments ?? [])
+        .filter((p) => p.due_on !== addMonths(firstDue, p.seq - 1))
+        .map((p) => supabase.from("installment_payments").update({ due_on: addMonths(firstDue, p.seq - 1) }).eq("id", p.id)),
+    );
     done("/plans?tab=installments");
   }
 
@@ -144,26 +164,29 @@ export async function deleteInstallment(form: FormData) {
   done("/plans?tab=installments");
 }
 
-/** Marks the earliest unpaid month of an installment as paid. */
+/**
+ * Marks one month of an installment as paid. The form names the month
+ * (`seq`); it is only paid if it is unpaid and its date has come, so a
+ * repeated or double-tapped request can never pay a later month.
+ */
 export async function payInstallment(form: FormData) {
   const { supabase } = await requireUser();
   const id = String(form.get("id") ?? "");
-  const { data: plan } = await supabase
-    .from("installments")
-    .select("monthly_amount, months_total, first_due, payments:installment_payments(seq)")
-    .eq("id", id)
-    .single();
-  if (plan) {
+  const seq = Math.round(Number(form.get("seq")));
+  const [{ data: plan }, today] = await Promise.all([
+    supabase
+      .from("installments")
+      .select("monthly_amount, months_total, first_due, payments:installment_payments(seq)")
+      .eq("id", id)
+      .single(),
+    getToday(),
+  ]);
+  if (plan && seq >= 1 && seq <= plan.months_total) {
     const paid = new Set((plan.payments ?? []).map((p: { seq: number }) => p.seq));
-    let seq = 1;
-    while (paid.has(seq)) seq++;
-    if (seq <= plan.months_total) {
-      await supabase.from("installment_payments").insert({
-        installment_id: id,
-        seq,
-        due_on: addMonths(plan.first_due, seq - 1),
-        amount: plan.monthly_amount,
-      });
+    const due = addMonths(plan.first_due, seq - 1);
+    if (!paid.has(seq) && due <= today) {
+      // (installment_id, seq) is unique, so a duplicate request inserts nothing.
+      await supabase.from("installment_payments").insert({ installment_id: id, seq, due_on: due, amount: plan.monthly_amount });
     }
   }
   done(String(form.get("back") ?? "/plans?tab=installments"));
