@@ -34,7 +34,7 @@ export async function saveCategory(_prev: CategoryState, form: FormData): Promis
     : await supabase.from("categories").insert({ ...row, kind, sort_order: 1000 });
   if (error) return { error: "Couldn’t save. Please try again." };
   revalidatePath("/", "layout");
-  redirect(BACK);
+  redirect(kind === "income" ? `${BACK}?kind=income` : BACK);
 }
 
 export async function setCategoryArchived(form: FormData) {
