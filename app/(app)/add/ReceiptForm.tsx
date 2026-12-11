@@ -1,0 +1,662 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useRef, useState, useTransition } from "react";
+import { CalendarDays, ImagePlus, LoaderCircle, Plus, ScanText, Settings2, Trash2, UserPlus, X } from "lucide-react";
+import { addPerson, saveReceipt } from "@/app/receipt-actions";
+import { AddTabs } from "@/components/AddTabs";
+import { formatMoney, parseISODate, toISODate } from "@/lib/format";
+import {
+  DEFAULT_SERVICE_PCT,
+  DEFAULT_TAX_PCT,
+  LINE_LABEL,
+  chargeFromPct,
+  itemsSubtotal,
+  splitReceipt,
+  type Line,
+  type LineKind,
+} from "@/lib/receipt";
+import type { ReceiptSetup, SplitPerson } from "@/lib/receipts-data";
+import type { Category } from "@/lib/types";
+
+type Item = { key: number; name: string; amount: string; personIds: string[] };
+type Charge = {
+  key: number;
+  kind: Exclude<LineKind, "item">;
+  name: string;
+  on: boolean;
+  /** Service and tax can follow a % of the items; everything else is an amount. */
+  mode: "pct" | "amount";
+  pct: string;
+  amount: string;
+  personIds: string[];
+};
+type Shot = { key: number; file: File; url: string };
+
+let nextKey = 1;
+const key = () => nextKey++;
+const num = (s: string) => {
+  const n = Number(String(s).replace(/,/g, "").trim());
+  return Number.isFinite(n) ? n : 0;
+};
+const money2 = (n: number) => String(Math.round(n * 100) / 100);
+
+/** Shrinks a photo to at most 1600px and JPEG, so several fit in one upload. */
+async function shrink(file: File): Promise<Blob> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.82));
+    return blob ?? file;
+  } catch {
+    return file;
+  }
+}
+
+export function ReceiptForm({
+  setup,
+  categories,
+  currency,
+  today,
+}: {
+  setup: ReceiptSetup;
+  categories: Category[]; // expense categories, most recent first
+  currency: string;
+  today: string;
+}) {
+  if (!setup.ready) {
+    return (
+      <Shell>
+        <div className="mt-6 rounded-3xl bg-card p-5 ring-1 ring-line">
+          <p className="font-bold">Receipts need a quick database update</p>
+          <p className="mt-1 text-sm text-muted">
+            Run <code className="font-mono text-xs">supabase/migrations/004_receipts.sql</code> in Supabase → SQL Editor, then come back here.
+          </p>
+        </div>
+      </Shell>
+    );
+  }
+  return <ReceiptEditor setup={setup} categories={categories} currency={currency} today={today} />;
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-40 overflow-y-auto bg-bg">
+      <div className="pb-safe mx-auto flex min-h-dvh max-w-md flex-col px-4 pt-4">
+        <div className="flex items-center justify-between">
+          <Link href="/" aria-label="Close" className="-ml-2 rounded-full p-2 text-muted">
+            <X size={24} />
+          </Link>
+          <AddTabs active="receipt" />
+          <span className="w-10" />
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function ReceiptEditor({
+  setup,
+  categories,
+  currency,
+  today,
+}: {
+  setup: Extract<ReceiptSetup, { ready: true }>;
+  categories: Category[];
+  currency: string;
+  today: string;
+}) {
+  const types = setup.types.filter((t) => !t.archived);
+  const [people, setPeople] = useState<SplitPerson[]>(setup.people.filter((p) => !p.archived));
+  const me = people.find((p) => p.is_me) ?? null;
+
+  const [typeId, setTypeId] = useState<string | null>(types[0]?.id ?? null);
+  const type = types.find((t) => t.id === typeId) ?? null;
+  const [vendor, setVendor] = useState("");
+  const [date, setDate] = useState(today);
+  const [categoryId, setCategoryId] = useState<string | null>(type?.category_id ?? null);
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [note, setNote] = useState("");
+
+  // Everyone on your list is on the receipt to start with.
+  const [onReceipt, setOnReceipt] = useState<string[]>(people.map((p) => p.id));
+  const everyone = onReceipt;
+
+  const [items, setItems] = useState<Item[]>([]);
+  const [charges, setCharges] = useState<Charge[]>(() => [
+    { key: key(), kind: "service", name: "Service", on: false, mode: "pct", pct: String(DEFAULT_SERVICE_PCT), amount: "", personIds: everyone },
+    { key: key(), kind: "tax", name: "Tax", on: false, mode: "pct", pct: String(DEFAULT_TAX_PCT), amount: "", personIds: everyone },
+    { key: key(), kind: "delivery", name: "Delivery", on: false, mode: "amount", pct: "", amount: "", personIds: everyone },
+    { key: key(), kind: "tip", name: "Tip", on: false, mode: "amount", pct: "", amount: "", personIds: everyone },
+  ]);
+
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [reading, setReading] = useState(false);
+  const [readTotal, setReadTotal] = useState<number | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, startSaving] = useTransition();
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const [newPerson, setNewPerson] = useState("");
+  const [addingPerson, setAddingPerson] = useState(false);
+  const [personBusy, setPersonBusy] = useState(false);
+
+  const shown = people.filter((p) => onReceipt.includes(p.id));
+  const defaultItemPeople = () => (me && onReceipt.includes(me.id) ? [me.id] : onReceipt.slice(0, 1));
+
+  // ── Derived lines and the split ──
+  const itemLines: Line[] = items.map((i) => ({ kind: "item", name: i.name, amount: num(i.amount), personIds: i.personIds }));
+  const lines: Line[] = useMemo(() => {
+    const out: Line[] = [...itemLines];
+    for (const c of charges) {
+      if (!c.on) continue;
+      let amount = c.mode === "pct" && (c.kind === "service" || c.kind === "tax") ? chargeFromPct(c.kind, num(c.pct), out) : num(c.amount);
+      if (c.kind === "discount") amount = -Math.abs(amount);
+      out.push({ kind: c.kind, name: c.name, amount, personIds: c.personIds });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, charges]);
+  const split = useMemo(() => splitReceipt(lines, shown), [lines, shown]);
+  const subtotal = itemsSubtotal(lines);
+  const chargeAmount = (c: Charge) => lines.find((l) => l.kind === c.kind && l.name === c.name)?.amount ?? 0;
+
+  // ── People ──
+  function toggleOnReceipt(id: string) {
+    if (onReceipt.includes(id)) {
+      if (onReceipt.length === 1) return;
+      setOnReceipt(onReceipt.filter((x) => x !== id));
+      setItems((list) => list.map((i) => ({ ...i, personIds: i.personIds.filter((x) => x !== id) })));
+      setCharges((list) => list.map((c) => ({ ...c, personIds: c.personIds.filter((x) => x !== id) })));
+    } else {
+      setOnReceipt([...onReceipt, id]);
+      // Charges cover everyone on the receipt.
+      setCharges((list) => list.map((c) => ({ ...c, personIds: [...c.personIds, id] })));
+    }
+  }
+
+  async function submitPerson() {
+    const name = newPerson.trim();
+    if (!name) return;
+    setPersonBusy(true);
+    const res = await addPerson(name);
+    setPersonBusy(false);
+    if (!res.person) return setError(res.error ?? "Couldn’t add them.");
+    const p = { ...res.person, sort_order: 100, archived: false };
+    setPeople((list) => (list.some((x) => x.id === p.id) ? list : [...list, p]));
+    if (!onReceipt.includes(p.id)) {
+      setOnReceipt((list) => [...list, p.id]);
+      setCharges((list) => list.map((c) => ({ ...c, personIds: [...c.personIds, p.id] })));
+    }
+    setNewPerson("");
+    setAddingPerson(false);
+    setError(null);
+  }
+
+  // ── Type ──
+  function pickType(id: string) {
+    setTypeId(id);
+    const t = types.find((x) => x.id === id);
+    if (!categoryTouched) setCategoryId(t?.category_id ?? null);
+  }
+
+  // ── Items ──
+  const updateItem = (k: number, patch: Partial<Item>) => setItems((list) => list.map((i) => (i.key === k ? { ...i, ...patch } : i)));
+  const togglePersonOn = <T extends { key: number; personIds: string[] }>(list: T[], k: number, id: string) =>
+    list.map((x) => (x.key === k ? { ...x, personIds: x.personIds.includes(id) ? x.personIds.filter((p) => p !== id) : [...x.personIds, id] } : x));
+  function addItem() {
+    setItems((list) => [...list, { key: key(), name: "", amount: "", personIds: defaultItemPeople() }]);
+  }
+  function assignAll(id: string) {
+    setItems((list) => list.map((i) => ({ ...i, personIds: [id] })));
+  }
+
+  // ── Charges ──
+  const updateCharge = (k: number, patch: Partial<Charge>) => setCharges((list) => list.map((c) => (c.key === k ? { ...c, ...patch } : c)));
+  function addCharge(kind: "fee" | "discount") {
+    setCharges((list) => [
+      ...list,
+      { key: key(), kind, name: kind === "fee" ? "Fee" : "Discount", on: true, mode: "amount", pct: "", amount: "", personIds: onReceipt },
+    ]);
+  }
+
+  // ── Screenshots ──
+  function addShots(files: FileList | null) {
+    if (!files) return;
+    const next = Array.from(files)
+      .filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name))
+      .map((file) => ({ key: key(), file, url: URL.createObjectURL(file) }));
+    setShots((list) => [...list, ...next].slice(0, 6));
+    setMessage(null);
+  }
+
+  async function readShots() {
+    if (!shots.length) return;
+    if (items.length && !confirm("Replace the items you’ve added with the ones read from the screenshots?")) return;
+    setReading(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const body = new FormData();
+      for (const s of shots) body.append("images", await shrink(s.file), `receipt-${s.key}.jpg`);
+      const res = await fetch("/api/receipts/read", { method: "POST", body });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.reading) throw new Error(json.error ?? "Couldn’t read that receipt. You can add the items by hand.");
+      const r = json.reading as {
+        vendor: string | null;
+        date: string | null;
+        items: { name: string; quantity: number | null; amount: number }[];
+        delivery: number | null;
+        service: number | null;
+        tax: number | null;
+        tip: number | null;
+        otherFees: number | null;
+        discount: number | null;
+        total: number | null;
+      };
+      if (!r.items?.length) throw new Error("No items found in those screenshots. You can add them by hand.");
+
+      setItems(
+        r.items.map((it) => ({
+          key: key(),
+          name: it.quantity && it.quantity > 1 ? `${it.name} ×${it.quantity}` : it.name,
+          amount: money2(it.amount),
+          personIds: defaultItemPeople(),
+        })),
+      );
+      if (r.vendor && !vendor) setVendor(r.vendor.slice(0, 60));
+      if (r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.date <= today) setDate(r.date);
+
+      // Charges printed on the receipt are used as printed.
+      setCharges((list) => {
+        const found: Partial<Record<LineKind, number | null>> = { service: r.service, tax: r.tax, delivery: r.delivery, tip: r.tip };
+        const next = list.map((c) =>
+          c.kind in found
+            ? found[c.kind]
+              ? { ...c, on: true, mode: "amount" as const, amount: money2(found[c.kind]!) }
+              : { ...c, on: false }
+            : c,
+        );
+        const extra: Charge[] = [];
+        if (r.otherFees) extra.push({ key: key(), kind: "fee", name: "Fee", on: true, mode: "amount", pct: "", amount: money2(r.otherFees), personIds: onReceipt });
+        if (r.discount)
+          extra.push({ key: key(), kind: "discount", name: "Discount", on: true, mode: "amount", pct: "", amount: money2(Math.abs(r.discount)), personIds: onReceipt });
+        return [...next.filter((c) => !["fee", "discount"].includes(c.kind)), ...extra];
+      });
+      setReadTotal(r.total ?? null);
+      setMessage(`Found ${r.items.length} item${r.items.length === 1 ? "" : "s"}. Check them, then tick who each one is for.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn’t read that receipt.");
+    } finally {
+      setReading(false);
+    }
+  }
+
+  // ── Save ──
+  const myShare = me ? split.shares.find((s) => s.person_id === me.id)?.amount ?? 0 : 0;
+  function save() {
+    setError(null);
+    if (!items.length) return setError("Add at least one item.");
+    if (split.unassigned) return setError(`${split.unassigned} line${split.unassigned === 1 ? " has" : "s have"} nobody ticked.`);
+    if (myShare > 0 && !categoryId) return setError("Pick a category for your share.");
+    startSaving(async () => {
+      const res = await saveReceipt({ typeId, vendorName: vendor, date, categoryId, note, peopleIds: onReceipt, lines });
+      if (res?.error) setError(res.error);
+    });
+  }
+
+  const yesterday = (() => {
+    const d = parseISODate(today);
+    d.setDate(d.getDate() - 1);
+    return toISODate(d);
+  })();
+  const dateText =
+    date === today ? "Today" : date === yesterday ? "Yesterday" : parseISODate(date).toLocaleDateString("en", { day: "numeric", month: "short" });
+  const vendorOptions = [...setup.vendors].sort((a, b) => Number(b.type_id === typeId) - Number(a.type_id === typeId));
+  const totalOff = readTotal != null && Math.abs(readTotal - split.total) >= 0.5;
+
+  const chip = (selected: boolean) =>
+    `rounded-full px-3 py-1.5 text-xs font-bold transition active:scale-95 ${selected ? "bg-sky text-white" : "bg-card-2 text-muted"}`;
+
+  const PeopleChips = ({ ids, onToggle }: { ids: string[]; onToggle: (id: string) => void }) => (
+    <div className="flex flex-wrap gap-1.5">
+      {shown.map((p) => (
+        <button key={p.id} type="button" onClick={() => onToggle(p.id)} aria-pressed={ids.includes(p.id)} className={chip(ids.includes(p.id))}>
+          {p.name}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <Shell>
+      {/* Type */}
+      <section className="mt-4 rounded-3xl bg-card p-3 ring-1 ring-line">
+        <div className="flex items-baseline justify-between px-1 pb-2">
+          <span className="text-xs font-bold uppercase tracking-wide text-muted">Receipt type</span>
+          <Link href="/settings/receipts" className="flex items-center gap-1 text-sm font-bold text-sky">
+            <Settings2 size={14} /> Edit
+          </Link>
+        </div>
+        <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
+          {types.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => pickType(t.id)}
+              aria-pressed={t.id === typeId}
+              className={`flex shrink-0 items-center gap-1.5 rounded-2xl px-3 py-2 text-sm font-bold transition active:scale-95 ${
+                t.id === typeId ? "bg-sky-soft ring-2 ring-sky" : "bg-card-2"
+              }`}
+            >
+              <span aria-hidden>{t.emoji}</span> {t.name}
+            </button>
+          ))}
+          {!types.length && <p className="px-1 py-2 text-sm text-muted">No types yet. Tap Edit to add one.</p>}
+        </div>
+
+        {/* Shop + date */}
+        <div className="mt-3 flex gap-2">
+          <input
+            value={vendor}
+            onChange={(e) => setVendor(e.target.value)}
+            list="receipt-vendors"
+            maxLength={60}
+            placeholder="Shop or vendor (e.g. Carrefour)"
+            aria-label="Shop or vendor"
+            className="min-w-0 flex-1 rounded-2xl bg-card-2 px-4 py-2.5 outline-none placeholder:text-muted focus:ring-2 focus:ring-sky"
+          />
+          <datalist id="receipt-vendors">
+            {vendorOptions.map((v) => (
+              <option key={v.id} value={v.name} />
+            ))}
+          </datalist>
+          <label className="relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl bg-card-2 px-3 text-xs font-bold">
+            <CalendarDays size={14} /> {dateText}
+            <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="absolute inset-0 opacity-0" aria-label="Date" />
+          </label>
+        </div>
+      </section>
+
+      {/* Screenshots */}
+      <section className="mt-3 rounded-3xl bg-card p-3 ring-1 ring-line">
+        <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => (addShots(e.target.files), (e.target.value = ""))} />
+        {shots.length > 0 && (
+          <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto">
+            {shots.map((s) => (
+              <div key={s.key} className="relative shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={s.url} alt="Receipt screenshot" className="h-24 w-16 rounded-xl object-cover ring-1 ring-line" />
+                <button
+                  type="button"
+                  aria-label="Remove screenshot"
+                  onClick={() => setShots((list) => list.filter((x) => x.key !== s.key))}
+                  className="absolute -right-1.5 -top-1.5 rounded-full bg-ink p-0.5 text-bg"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            disabled={shots.length >= 6}
+            className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-card-2 py-3 text-sm font-bold disabled:opacity-50"
+          >
+            <ImagePlus size={18} /> {shots.length ? "Add more" : "Upload screenshots"}
+          </button>
+          {shots.length > 0 && (
+            <button
+              type="button"
+              onClick={readShots}
+              disabled={reading}
+              className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-sky py-3 text-sm font-bold text-white disabled:opacity-60"
+            >
+              {reading ? <LoaderCircle size={18} className="animate-spin" /> : <ScanText size={18} />} {reading ? "Reading…" : "Read items"}
+            </button>
+          )}
+        </div>
+        {message && <p className="mt-2 px-1 text-xs font-semibold text-sky">{message}</p>}
+      </section>
+
+      {/* People */}
+      <section className="mt-3 rounded-3xl bg-card p-3 ring-1 ring-line">
+        <div className="px-1 pb-2 text-xs font-bold uppercase tracking-wide text-muted">Who’s on this receipt</div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {people.map((p) => (
+            <button key={p.id} type="button" onClick={() => toggleOnReceipt(p.id)} aria-pressed={onReceipt.includes(p.id)} className={chip(onReceipt.includes(p.id))}>
+              {p.name}
+            </button>
+          ))}
+          {!addingPerson && (
+            <button type="button" onClick={() => setAddingPerson(true)} className="flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold text-sky ring-1 ring-sky/40">
+              <UserPlus size={14} /> Add person
+            </button>
+          )}
+        </div>
+        {addingPerson && (
+          <div className="mt-2 flex gap-2">
+            <input
+              autoFocus
+              value={newPerson}
+              maxLength={40}
+              onChange={(e) => setNewPerson(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), submitPerson())}
+              placeholder="Name, e.g. Rana"
+              className="min-w-0 flex-1 rounded-2xl bg-card-2 px-4 py-2.5 outline-none placeholder:text-muted focus:ring-2 focus:ring-sky"
+            />
+            <button type="button" onClick={submitPerson} disabled={personBusy} className="rounded-2xl bg-sky px-4 text-sm font-bold text-white disabled:opacity-60">
+              {personBusy ? "Adding…" : "Add"}
+            </button>
+            <button type="button" onClick={() => (setAddingPerson(false), setNewPerson(""))} aria-label="Cancel" className="px-1 text-muted">
+              <X size={18} />
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Items */}
+      <section className="mt-3 rounded-3xl bg-card p-3 ring-1 ring-line">
+        <div className="flex items-baseline justify-between px-1 pb-2">
+          <span className="text-xs font-bold uppercase tracking-wide text-muted">Items</span>
+          {items.length > 1 && shown.length > 1 && (
+            <span className="flex items-center gap-1 text-xs text-muted">
+              All to
+              {shown.map((p) => (
+                <button key={p.id} type="button" onClick={() => assignAll(p.id)} className="font-bold text-sky">
+                  {p.name}
+                </button>
+              ))}
+            </span>
+          )}
+        </div>
+        <ul className="space-y-2">
+          {items.map((i) => (
+            <li key={i.key} className={`rounded-2xl bg-card-2 p-2.5 ${i.personIds.length ? "" : "ring-2 ring-sun"}`}>
+              <div className="flex gap-2">
+                <input
+                  value={i.name}
+                  onChange={(e) => updateItem(i.key, { name: e.target.value })}
+                  placeholder="Item"
+                  aria-label="Item name"
+                  dir="auto"
+                  className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none placeholder:text-muted"
+                />
+                <input
+                  value={i.amount}
+                  onChange={(e) => updateItem(i.key, { amount: e.target.value })}
+                  inputMode="decimal"
+                  placeholder="0"
+                  aria-label="Amount"
+                  className="w-24 rounded-xl bg-card px-2 py-1 text-right text-sm font-bold tabular-nums outline-none focus:ring-2 focus:ring-sky"
+                />
+                <button type="button" aria-label="Remove item" onClick={() => setItems((list) => list.filter((x) => x.key !== i.key))} className="text-muted/70">
+                  <Trash2 size={16} />
+                </button>
+              </div>
+              <div className="mt-2">
+                <PeopleChips ids={i.personIds} onToggle={(id) => setItems((list) => togglePersonOn(list, i.key, id))} />
+              </div>
+            </li>
+          ))}
+        </ul>
+        <button type="button" onClick={addItem} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-2xl py-2.5 text-sm font-bold text-sky ring-1 ring-line">
+          <Plus size={16} /> Add item
+        </button>
+      </section>
+
+      {/* Charges */}
+      <section className="mt-3 rounded-3xl bg-card p-3 ring-1 ring-line">
+        <div className="flex items-baseline justify-between px-1 pb-2">
+          <span className="text-xs font-bold uppercase tracking-wide text-muted">Delivery, service, tax & tips</span>
+          <span className="text-xs text-muted tabular-nums">Items {formatMoney(subtotal, currency)}</span>
+        </div>
+        <ul className="space-y-2">
+          {charges.map((c) => (
+            <li key={c.key} className="rounded-2xl bg-card-2 p-2.5">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={c.on}
+                  aria-label={`Include ${c.name}`}
+                  onClick={() => updateCharge(c.key, { on: !c.on })}
+                  className={`relative h-6 w-10 shrink-0 rounded-full transition ${c.on ? "bg-sky" : "bg-line"}`}
+                >
+                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${c.on ? "left-[1.125rem]" : "left-0.5"}`} />
+                </button>
+                <span className="min-w-0 flex-1 text-sm font-semibold">{c.kind === "fee" || c.kind === "discount" ? LINE_LABEL[c.kind] : c.name}</span>
+                {(c.kind === "service" || c.kind === "tax") && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateCharge(c.key, c.mode === "pct" ? { mode: "amount", amount: money2(chargeAmount(c)), on: true } : { mode: "pct", on: true })
+                    }
+                    className="rounded-lg px-1.5 py-0.5 text-[11px] font-bold text-sky ring-1 ring-sky/40"
+                  >
+                    {c.mode === "pct" ? "%" : currency}
+                  </button>
+                )}
+                {c.mode === "pct" ? (
+                  <span className="flex items-center gap-1 text-sm">
+                    <input
+                      value={c.pct}
+                      onChange={(e) => updateCharge(c.key, { pct: e.target.value, on: true })}
+                      inputMode="decimal"
+                      aria-label={`${c.name} percent`}
+                      className="w-12 rounded-xl bg-card px-2 py-1 text-right font-bold tabular-nums outline-none focus:ring-2 focus:ring-sky"
+                    />
+                    %
+                  </span>
+                ) : (
+                  <input
+                    value={c.amount}
+                    onChange={(e) => updateCharge(c.key, { amount: e.target.value, on: true })}
+                    inputMode="decimal"
+                    placeholder="0"
+                    aria-label={`${c.name} amount`}
+                    className="w-24 rounded-xl bg-card px-2 py-1 text-right text-sm font-bold tabular-nums outline-none focus:ring-2 focus:ring-sky"
+                  />
+                )}
+                {(c.kind === "fee" || c.kind === "discount") && (
+                  <button type="button" aria-label={`Remove ${c.name}`} onClick={() => setCharges((list) => list.filter((x) => x.key !== c.key))} className="text-muted/70">
+                    <Trash2 size={16} />
+                  </button>
+                )}
+              </div>
+              {c.on && (
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <PeopleChips ids={c.personIds} onToggle={(id) => setCharges((list) => togglePersonOn(list, c.key, id))} />
+                  {c.mode === "pct" && <span className="shrink-0 text-xs font-semibold text-muted tabular-nums">{formatMoney(chargeAmount(c), currency)}</span>}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <div className="mt-2 flex gap-2">
+          <button type="button" onClick={() => addCharge("fee")} className="flex flex-1 items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold text-sky ring-1 ring-line">
+            <Plus size={14} /> Other fee
+          </button>
+          <button type="button" onClick={() => addCharge("discount")} className="flex flex-1 items-center justify-center gap-1 rounded-2xl py-2 text-xs font-bold text-sky ring-1 ring-line">
+            <Plus size={14} /> Discount
+          </button>
+        </div>
+        <p className="mt-2 px-1 text-[11px] leading-snug text-muted">
+          Service and tax follow what each person ordered (tax is on items + service). Delivery, tips and fees are split equally.
+        </p>
+      </section>
+
+      {/* Split */}
+      <section className="mt-3 rounded-3xl bg-card p-4 ring-1 ring-line">
+        <div className="flex items-baseline justify-between">
+          <span className="text-xs font-bold uppercase tracking-wide text-muted">Split</span>
+          <span className="text-lg font-extrabold tabular-nums">{formatMoney(split.total, currency)}</span>
+        </div>
+        <ul className="mt-2 space-y-1.5">
+          {split.shares.map((s) => (
+            <li key={s.person_id} className="flex items-baseline justify-between text-sm">
+              <span className="font-semibold">{s.name}</span>
+              <span className="font-bold tabular-nums">{formatMoney(s.amount, currency)}</span>
+            </li>
+          ))}
+        </ul>
+        {readTotal != null && (
+          <p className={`mt-2 text-xs font-semibold ${totalOff ? "text-sun" : "text-mint-ink"}`}>
+            {totalOff ? `The receipt says ${formatMoney(readTotal, currency)}. Check the items and charges.` : "Matches the receipt’s total."}
+          </p>
+        )}
+        {split.unassigned > 0 && (
+          <p className="mt-2 text-xs font-semibold text-sun">
+            {split.unassigned} line{split.unassigned === 1 ? " has" : "s have"} nobody ticked.
+          </p>
+        )}
+
+        {me && myShare > 0 && (
+          <label className="mt-4 block">
+            <span className="text-sm font-semibold">Save my share as</span>
+            <select
+              value={categoryId ?? ""}
+              onChange={(e) => (setCategoryId(e.target.value || null), setCategoryTouched(true))}
+              className="mt-1 w-full rounded-2xl bg-card-2 px-4 py-3 outline-none focus:ring-2 focus:ring-sky"
+            >
+              <option value="">Pick a category</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.emoji} {c.name}
+                </option>
+              ))}
+            </select>
+            <span className="mt-1 block text-xs text-muted">Only your share ({formatMoney(myShare, currency)}) is added to your expenses.</span>
+          </label>
+        )}
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={200}
+          placeholder="Note (optional)"
+          className="mt-3 w-full rounded-2xl bg-card-2 px-4 py-2.5 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-sky"
+        />
+      </section>
+
+      {error && <p className="mt-3 text-center text-sm font-semibold text-coral">{error}</p>}
+
+      <button
+        type="button"
+        onClick={save}
+        disabled={saving || reading}
+        className="mb-4 mt-3 w-full rounded-2xl bg-sky py-4 text-lg font-bold text-white shadow-lg shadow-sky/30 transition active:scale-[.98] disabled:opacity-60"
+      >
+        {saving ? "Saving…" : "Save receipt"}
+      </button>
+    </Shell>
+  );
+}

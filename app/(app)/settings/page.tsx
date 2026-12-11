@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { ChevronRight, FileSpreadsheet, LogOut, Tags } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, LogOut, ReceiptText, Tags } from "lucide-react";
 import { signOut, updateSettings } from "@/app/actions";
 import { Card, SectionTitle } from "@/components/Card";
 import { DangerZone } from "@/components/DangerZone";
@@ -67,6 +67,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <span className="flex-1">
           <span className="block font-bold">Categories & budgets</span>
           <span className="block text-sm text-muted">Add, edit, hide and set budgets</span>
+        </span>
+        <ChevronRight size={20} className="text-muted" />
+      </Link>
+
+      <Link href="/receipts" className="mt-4 flex items-center gap-4 rounded-3xl bg-card p-5 shadow-sm ring-1 ring-line">
+        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-soft text-sky">
+          <ReceiptText size={22} />
+        </span>
+        <span className="flex-1">
+          <span className="block font-bold">Receipts</span>
+          <span className="block text-sm text-muted">Split receipts, types, shops and people</span>
         </span>
         <ChevronRight size={20} className="text-muted" />
       </Link>

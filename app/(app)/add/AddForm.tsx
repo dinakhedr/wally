@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
 import { CalendarDays, Delete, PencilLine, Search, X } from "lucide-react";
 import { addEntry, type AddState } from "@/app/actions";
+import { AddTabs } from "@/components/AddTabs";
 import { CategoryBubble } from "@/components/CategoryBubble";
 import { parseISODate, toISODate } from "@/lib/format";
 import type { Category, Kind } from "@/lib/types";
@@ -89,19 +90,7 @@ export function AddForm({
           <Link href="/" aria-label="Close" className="-ml-2 rounded-full p-2 text-muted">
             <X size={24} />
           </Link>
-          <div className="flex rounded-full bg-card-2 p-1 text-sm font-bold">
-            {(["expense", "income"] as const).map((k) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => switchKind(k)}
-                aria-pressed={kind === k}
-                className={`rounded-full px-5 py-2 transition ${kind === k ? (k === "expense" ? "bg-coral text-white" : "bg-mint text-white") : "text-muted"}`}
-              >
-                {k === "expense" ? "Expense" : "Income"}
-              </button>
-            ))}
-          </div>
+          <AddTabs active={kind} onPick={switchKind} />
           <span className="w-10" />
         </div>
 

@@ -1,0 +1,95 @@
+import { notFound } from "next/navigation";
+import { Trash2 } from "lucide-react";
+import { deleteReceipt } from "@/app/receipt-actions";
+import { ConfirmButton } from "@/components/ConfirmButton";
+import { BackHeader } from "@/components/forms/BackHeader";
+import { Toast } from "@/components/Toast";
+import { getProfile } from "@/lib/data";
+import { formatMoney, parseISODate } from "@/lib/format";
+import { LINE_LABEL, summaryText, type LineKind } from "@/lib/receipt";
+import { requireUser } from "@/lib/supabase/server";
+import { CopySummary } from "./CopySummary";
+
+type Item = { id: string; kind: LineKind; name: string; amount: number; person_ids: string[] };
+
+export default async function ReceiptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
+  const [{ id }, { saved }] = await Promise.all([params, searchParams]);
+  const { supabase, user } = await requireUser();
+  const [profile, { data: receipt }, { data: itemRows }] = await Promise.all([
+    getProfile(supabase, user.id),
+    supabase
+      .from("receipts")
+      .select("id, vendor_name, purchased_on, total, shares, note, expense_id, type:receipt_types(name, emoji)")
+      .eq("id", id)
+      .maybeSingle(),
+    supabase.from("receipt_items").select("id, kind, name, amount, person_ids").eq("receipt_id", id).order("position"),
+  ]);
+  if (!receipt) notFound();
+
+  const currency = profile.currency;
+  const total = Number(receipt.total);
+  const shares = ((receipt.shares ?? []) as { person_id: string; name: string; amount: number }[]).map((s) => ({ ...s, amount: Number(s.amount) }));
+  const nameOf = new Map(shares.map((s) => [s.person_id, s.name]));
+  const items = ((itemRows ?? []) as Item[]).map((i) => ({ ...i, amount: Number(i.amount) }));
+  const type = (Array.isArray(receipt.type) ? receipt.type[0] : receipt.type) as { name: string; emoji: string } | null;
+  const dateText = parseISODate(receipt.purchased_on).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const who = (ids: string[]) => {
+    const names = ids.map((p) => nameOf.get(p)).filter(Boolean);
+    return names.length === shares.length && shares.length > 1 ? "Everyone" : names.join(", ");
+  };
+
+  return (
+    <>
+      <BackHeader href="/receipts" title={receipt.vendor_name || type?.name || "Receipt"} />
+      <p className="-mt-2 mb-4 px-1 text-sm text-muted">
+        {type ? `${type.emoji} ${type.name} · ` : ""}
+        {dateText}
+      </p>
+
+      <section className="rounded-3xl bg-card p-4 ring-1 ring-line">
+        <div className="flex items-baseline justify-between">
+          <span className="text-xs font-bold uppercase tracking-wide text-muted">Split</span>
+          <span className="text-lg font-extrabold tabular-nums">{formatMoney(total, currency)}</span>
+        </div>
+        <ul className="mt-2 space-y-1.5">
+          {shares.map((s) => (
+            <li key={s.person_id} className="flex items-baseline justify-between text-sm">
+              <span className="font-semibold">{s.name}</span>
+              <span className="font-bold tabular-nums">{formatMoney(s.amount, currency)}</span>
+            </li>
+          ))}
+        </ul>
+        {receipt.expense_id && <p className="mt-3 text-xs text-muted">Your share is in your expenses.</p>}
+      </section>
+
+      <div className="mt-3">
+        <CopySummary text={summaryText({ vendor: receipt.vendor_name, date: dateText, currency, shares, total })} />
+      </div>
+
+      <section className="mt-3 rounded-3xl bg-card px-4 py-2 ring-1 ring-line">
+        <ul className="divide-y divide-line">
+          {items.map((i) => (
+            <li key={i.id} className="flex items-baseline gap-3 py-2.5">
+              <span className="min-w-0 flex-1">
+                <span dir="auto" className={`block truncate text-sm font-semibold ${i.kind === "item" ? "" : "text-muted"}`}>
+                  {i.kind === "item" ? i.name : `${LINE_LABEL[i.kind]}${i.name && i.name !== LINE_LABEL[i.kind] ? ` · ${i.name}` : ""}`}
+                </span>
+                <span className="block truncate text-xs text-muted">{who(i.person_ids)}</span>
+              </span>
+              <span className="text-sm font-bold tabular-nums">{formatMoney(i.amount, currency)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {receipt.note && <p className="mt-3 px-1 text-sm text-muted">{receipt.note}</p>}
+
+      <div className="mt-4">
+        <ConfirmButton action={deleteReceipt} id={receipt.id} message="Delete this receipt? Your share will also be removed from your expenses.">
+          <Trash2 size={18} /> Delete receipt
+        </ConfirmButton>
+      </div>
+
+      {saved && <Toast message="Receipt saved" />}
+    </>
+  );
+}

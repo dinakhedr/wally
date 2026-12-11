@@ -48,6 +48,28 @@ Layout A (see `docs/mockups/add-layouts.html`), full screen, no scrolling:
 - Date pill (opens the date picker; past or future dates) + “Yesterday?”
   shortcut; note pill opens a note field only when tapped.
 
+### Receipt split (new)
+The third tab on Add, in blue (sky):
+- **Receipt type** chips (starter list: Grocery, Cafe, Restaurant, Food
+  delivery, Shopping, Pharmacy), editable in Settings → Receipts like
+  categories. Each type files your share under an expense category.
+- **Shop / vendor** field that remembers shops you've used.
+- **Screenshots**: upload one or more (up to 6). Wally reads the items,
+  delivery, service, tax, tip, fees, discount and total with an AI model
+  through the Vercel AI Gateway (`app/api/receipts/read`). Screenshots are
+  not stored. Items can also be typed by hand.
+- **People**: you ("Me") plus anyone you add (e.g. Rana), kept in
+  Settings → Receipts → People. Each item is ticked for one or more people
+  (split equally among them); it starts on you.
+- **Charges** (delivery, service, tax, tip, other fees, discount) cover
+  everyone on the receipt by default. Service defaults to 12% of the items and
+  tax to 14% of items + service, unless the receipt prints its own amounts.
+  Service, tax and discounts follow what each person ordered; delivery, tips
+  and fees are split equally.
+- Saving keeps the receipt (Settings → Receipts, or `/receipts`) and adds
+  **your share** as one expense. Each receipt has a "Share the split" button
+  with a plain-text summary.
+
 ### Activity ✅
 - One list for expenses and income, grouped by day with day totals.
 - Month switcher with Spent / Earned totals, search, and All / Expenses /
@@ -91,6 +113,7 @@ Tabs: **Overview · Spending · Months** (“Insights revamp” row on the desig
     "Add as new". Existing Wally categories are never modified.
   - Re-importing never duplicates rows.
 - Categories & budgets ✅ — add, edit (emoji, colour, budget), hide, delete
+- Receipts — receipt types, shops and people for Receipt split; list of saved receipts
 - Danger zone ✅ — delete all data, delete account (type DELETE to confirm)
 
 ### Totals
@@ -144,6 +167,9 @@ trigger creates the profile and the starter categories
 - **Income:** 💼 Salary · 💻 Freelance · 🎉 Bonus · ⏰ Overtime · 📊 Commission ·
   🏦 Bank Interest · 📋 Certificate Interest · 📈 Dividends · 🏠 Rental Income ·
   🎁 Gift · 🔄 Refund · 💰 Money Returned · 📥 Borrowed Money
+
+`supabase/migrations/004_receipts.sql` — people, receipt_types, receipt_vendors,
+receipts and receipt_items for Receipt split (same RLS pattern).
 
 ## Roadmap
 

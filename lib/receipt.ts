@@ -1,0 +1,129 @@
+/**
+ * Receipt Split: the pure maths, shared by the Receipt screen (live totals)
+ * and the server (which recomputes everything before saving).
+ *
+ * How a receipt is split:
+ * - An item is split equally between the people ticked on it.
+ * - Service, tax and discounts follow what each ticked person ordered
+ *   (12% service on EGP 200 of food is EGP 24 for that person).
+ * - Delivery, tips and other fees are split equally between the people ticked.
+ * - Charges tick everyone on the receipt by default.
+ * All sums are done in piastres/cents so shares always add up to the total.
+ */
+
+export type LineKind = "item" | "delivery" | "service" | "tax" | "tip" | "fee" | "discount";
+
+export const CHARGE_KINDS: LineKind[] = ["delivery", "service", "tax", "tip", "fee", "discount"];
+
+export const LINE_LABEL: Record<LineKind, string> = {
+  item: "Item",
+  delivery: "Delivery",
+  service: "Service",
+  tax: "Tax",
+  tip: "Tip",
+  fee: "Fee",
+  discount: "Discount",
+};
+
+export const DEFAULT_SERVICE_PCT = 12;
+export const DEFAULT_TAX_PCT = 14;
+
+/** Charges split by what each person ordered; the rest are split equally. */
+const PROPORTIONAL: LineKind[] = ["service", "tax", "discount"];
+
+export type Line = {
+  kind: LineKind;
+  name: string;
+  amount: number; // discounts are negative
+  personIds: string[];
+};
+
+export type Person = { id: string; name: string; is_me: boolean };
+
+export type Share = { person_id: string; name: string; amount: number };
+
+const cents = (n: number) => Math.round(n * 100);
+
+/** Splits `total` cents across weights, largest remainders first, so it adds up exactly. */
+function apportion(total: number, weights: number[]): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  if (!weights.length) return [];
+  const w = sum > 0 ? weights : weights.map(() => 1);
+  const wSum = sum > 0 ? sum : w.length;
+  const raw = w.map((x) => (total * x) / wSum);
+  const out = raw.map((x) => Math.trunc(x));
+  let left = total - out.reduce((a, b) => a + b, 0);
+  const order = raw
+    .map((x, i) => ({ i, frac: Math.abs(x - Math.trunc(x)) }))
+    .sort((a, b) => b.frac - a.frac || a.i - b.i);
+  const step = left > 0 ? 1 : -1;
+  for (let k = 0; left !== 0; k = (k + 1) % order.length) {
+    out[order[k].i] += step;
+    left -= step;
+  }
+  return out;
+}
+
+export function splitReceipt(lines: Line[], people: Person[]): { shares: Share[]; total: number; unassigned: number } {
+  const ids = people.map((p) => p.id);
+  const byId = new Map<string, number>(ids.map((id) => [id, 0]));
+  const itemsOf = new Map<string, number>(ids.map((id) => [id, 0]));
+  let unassigned = 0;
+  let total = 0;
+
+  const valid = (l: Line) => l.personIds.filter((id) => byId.has(id));
+
+  // 1. Items.
+  for (const l of lines) {
+    if (l.kind !== "item") continue;
+    const amount = cents(l.amount);
+    total += amount;
+    const who = valid(l);
+    if (!who.length) {
+      unassigned += 1;
+      continue;
+    }
+    apportion(amount, who.map(() => 1)).forEach((c, i) => {
+      byId.set(who[i], byId.get(who[i])! + c);
+      itemsOf.set(who[i], itemsOf.get(who[i])! + c);
+    });
+  }
+
+  // 2. Charges.
+  for (const l of lines) {
+    if (l.kind === "item") continue;
+    const amount = cents(l.amount);
+    total += amount;
+    const who = valid(l);
+    if (!who.length) {
+      if (amount !== 0) unassigned += 1;
+      continue;
+    }
+    const weights = PROPORTIONAL.includes(l.kind) ? who.map((id) => Math.max(0, itemsOf.get(id)!)) : who.map(() => 1);
+    apportion(amount, weights).forEach((c, i) => byId.set(who[i], byId.get(who[i])! + c));
+  }
+
+  const shares = people.map((p) => ({ person_id: p.id, name: p.name, amount: byId.get(p.id)! / 100 }));
+  return { shares, total: total / 100, unassigned };
+}
+
+/** Sum of the item lines, in money (not cents). */
+export function itemsSubtotal(lines: Line[]) {
+  return lines.filter((l) => l.kind === "item").reduce((n, l) => n + cents(l.amount), 0) / 100;
+}
+
+/** Service as a % of the items, and tax (VAT) on items + service, as Egyptian receipts do. */
+export function chargeFromPct(kind: "service" | "tax", pct: number, lines: Line[]) {
+  const items = itemsSubtotal(lines);
+  const service = lines.filter((l) => l.kind === "service").reduce((n, l) => n + l.amount, 0);
+  const base = kind === "service" ? items : items + service;
+  return Math.round(base * pct) / 100;
+}
+
+/** Plain-text summary, for sending to the people you split with. */
+export function summaryText(opts: { vendor: string | null; date: string; currency: string; shares: Share[]; total: number }) {
+  const money = (n: number) => `${opts.currency} ${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const head = `${opts.vendor || "Receipt"} · ${opts.date}`;
+  const rows = opts.shares.filter((s) => s.amount !== 0).map((s) => `${s.name}: ${money(s.amount)}`);
+  return [head, ...rows, `Total: ${money(opts.total)}`].join("\n");
+}

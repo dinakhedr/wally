@@ -2,7 +2,7 @@
   "name": "wally",
   "version": "0.1.0",
   "private": true,
-  "description": "Wally — knows where your money goes.",
+  "description": "Wally \u2014 knows where your money goes.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -12,11 +12,13 @@
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.118.0",
+    "ai": "^7.1.4",
     "lucide-react": "^1.61.0",
     "next": "^15.5.28",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "read-excel-file": "^9.3.12"
+    "read-excel-file": "^9.3.12",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
