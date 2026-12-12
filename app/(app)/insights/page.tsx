@@ -14,7 +14,9 @@ import { monthTotals } from "@/lib/insights";
 import { addMonths, lastDayOfMonth, monthOf, monthsAhead } from "@/lib/plans";
 import { requireUser } from "@/lib/supabase/server";
 import { getToday } from "@/lib/today";
+import { getReceipts, getSplitPeople } from "@/lib/receipts-data";
 import { MonthsTable } from "./MonthsTable";
+import { ReceiptsView } from "./ReceiptsView";
 import { OverviewView } from "./OverviewView";
 import { SpendingView } from "./SpendingView";
 
@@ -22,7 +24,7 @@ type Params = { tab?: string; month?: string; year?: string };
 
 export default async function InsightsPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
-  const tab = params.tab === "spending" || params.tab === "months" ? params.tab : "overview";
+  const tab = params.tab === "spending" || params.tab === "months" || params.tab === "receipts" ? params.tab : "overview";
   const { supabase, user } = await requireUser();
   const today = await getToday();
   const thisMonth = monthOf(today);
@@ -35,9 +37,28 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         { key: "overview", label: "Overview", href: "/insights" },
         { key: "spending", label: "Spending", href: "/insights?tab=spending" },
         { key: "months", label: "Months", href: "/insights?tab=months" },
+        { key: "receipts", label: "Receipts", href: "/insights?tab=receipts" },
       ]}
     />
   );
+
+  // ─── Receipts: every scanned receipt, by month ───────────────────────────
+  if (tab === "receipts") {
+    const [profile, receipts, people] = await Promise.all([
+      getProfile(supabase, user.id),
+      getReceipts(supabase, { limit: 1000 }),
+      getSplitPeople(supabase),
+    ]);
+    return (
+      <>
+        <PageHeader title="Insights" profile={profile} />
+        {tabs}
+        <div className="mt-4 space-y-4">
+          <ReceiptsView receipts={receipts} people={people} thisMonth={thisMonth} today={today} currency={profile.currency} />
+        </div>
+      </>
+    );
+  }
 
   // ─── Months: one year, Jan–Dec ────────────────────────────────────────────
   if (tab === "months") {

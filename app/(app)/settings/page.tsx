@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { ChevronRight, FileSpreadsheet, LogOut, ReceiptText, Tags } from "lucide-react";
+import { ChevronDown, ChevronRight, FileSpreadsheet, LogOut, ReceiptText, Tags } from "lucide-react";
 import { signOut, updateSettings } from "@/app/actions";
 import { Card, SectionTitle } from "@/components/Card";
 import { DangerZone } from "@/components/DangerZone";
@@ -24,34 +24,40 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       <PageHeader title="Settings" subtitle={user.email} profile={profile} />
 
       <form action={updateSettings}>
-        <Card>
-          <SectionTitle>Money</SectionTitle>
-          <label className="mt-2 block">
-            <span className="text-sm font-semibold">Currency</span>
-            <select
-              name="currency"
-              defaultValue={profile.currency}
-              className="mt-1 w-full rounded-2xl bg-card-2 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
-            >
-              {CURRENCIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <label className="mt-4 block">
-            <span className="text-sm font-semibold">Monthly budget</span>
-            <span className="block text-xs text-muted">Used for “Left to spend” on Home. Leave empty to use your income.</span>
-            <input
-              name="monthly_budget"
-              inputMode="decimal"
-              defaultValue={profile.monthly_budget ?? ""}
-              placeholder="e.g. 20000"
-              className="mt-1 w-full rounded-2xl bg-card-2 px-4 py-3 outline-none focus:ring-2 focus:ring-violet"
-            />
-          </label>
-          <PendingButton pendingLabel="Saving…" className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-violet py-3.5 font-bold text-white">
-            Save
-          </PendingButton>
+        <Card className="!px-4 !py-3.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-muted">Monthly budget</h2>
+            <span className="text-xs text-muted">Empty = use income</span>
+          </div>
+          <div className="mt-2.5 flex items-center gap-2">
+            <label className="relative w-[5.25rem] shrink-0">
+              <span className="sr-only">Currency</span>
+              <select
+                name="currency"
+                defaultValue={profile.currency}
+                className="w-full appearance-none rounded-2xl bg-card-2 py-2.5 pl-3 pr-7 font-semibold outline-none focus:ring-2 focus:ring-violet"
+              >
+                {CURRENCIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+              <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
+            </label>
+            <label className="min-w-0 flex-1">
+              <span className="sr-only">Monthly budget</span>
+              <input
+                name="monthly_budget"
+                inputMode="decimal"
+                defaultValue={profile.monthly_budget ?? ""}
+                placeholder="e.g. 20000"
+                className="w-full rounded-2xl bg-card-2 px-3 py-2.5 font-bold tabular-nums outline-none focus:ring-2 focus:ring-violet"
+              />
+            </label>
+            <PendingButton pendingLabel="Saving…" className="shrink-0 rounded-2xl bg-violet px-4 py-2.5 font-bold text-white">
+              Save
+            </PendingButton>
+          </div>
+          <p className="mt-2 text-xs text-muted">Used for “Left to spend” on Home.</p>
         </Card>
       </form>
 

@@ -3,8 +3,10 @@ import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { DeleteButton } from "@/components/DeleteButton";
 import { EntryRow } from "@/components/EntryRow";
 import { PageHeader } from "@/components/PageHeader";
+import { ReceiptRow, receiptPeople } from "@/components/ReceiptRow";
 import { getEntries, getPlanPayments, getProfile, totals } from "@/lib/data";
 import { dayLabel, formatMoney, monthBounds } from "@/lib/format";
+import { getReceipts, getSplitPeople, myShareOf, receiptMatches, receiptTotals, type SavedReceipt, type SplitPerson } from "@/lib/receipts-data";
 import { requireUser } from "@/lib/supabase/server";
 import { getNow } from "@/lib/today";
 import type { Entry } from "@/lib/types";
@@ -15,6 +17,7 @@ const FILTERS = [
   { value: "all", label: "All" },
   { value: "expense", label: "Expenses" },
   { value: "income", label: "Income" },
+  { value: "receipts", label: "Receipts" },
 ] as const;
 
 function href(params: Params, patch: Partial<Params>) {
@@ -40,14 +43,24 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   const prev = monthKey(new Date(y, m - 2, 1));
   const next = monthKey(new Date(y, m, 1));
   const isCurrent = monthKey(monthDate) === monthKey(now);
-  const kind = params.type === "expense" || params.type === "income" ? params.type : "all";
+  const filter = params.type === "expense" || params.type === "income" || params.type === "receipts" ? params.type : "all";
+  const showReceipts = filter === "receipts";
+  const kind = filter === "receipts" ? "all" : filter;
+  const search = params.q?.trim();
 
-  const [profile, entries, monthTotals, paid] = await Promise.all([
+  const [profile, entries, monthTotals, paid, monthReceipts, people] = await Promise.all([
     getProfile(supabase, user.id),
-    getEntries(supabase, { from: start, to: end, kind, search: params.q?.trim() }),
+    showReceipts ? Promise.resolve([] as Entry[]) : getEntries(supabase, { from: start, to: end, kind, search }),
     getEntries(supabase, { from: start, to: end }),
     getPlanPayments(supabase, start, end),
+    showReceipts ? getReceipts(supabase, { from: start, to: end, limit: 500 }) : Promise.resolve([] as SavedReceipt[]),
+    showReceipts ? getSplitPeople(supabase) : Promise.resolve([] as SplitPerson[]),
   ]);
+  const meId = people.find((p) => p.is_me)?.id;
+  const receipts = (monthReceipts ?? []).filter((r) => !search || receiptMatches(r, search));
+  const receiptDays = new Map<string, SavedReceipt[]>();
+  for (const r of receipts) receiptDays.set(r.purchased_on, [...(receiptDays.get(r.purchased_on) ?? []), r]);
+  const rt = receiptTotals(receipts, meId);
   const { currency } = profile;
   // Month totals ignore the search/filter; spending includes bills and installments paid.
   const { spent: expensesSpent, earned } = totals(monthTotals);
@@ -120,25 +133,29 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
       {/* Search + filters */}
       <form action="/activity" className="mt-4">
         {params.month && <input type="hidden" name="month" value={params.month} />}
-        {kind !== "all" && <input type="hidden" name="type" value={kind} />}
+        {filter !== "all" && <input type="hidden" name="type" value={filter} />}
         <label className="flex items-center gap-2 rounded-2xl bg-card px-4 py-3 ring-1 ring-line focus-within:ring-2 focus-within:ring-violet">
           <Search size={18} className="text-muted" />
           <input
             name="q"
             type="search"
             defaultValue={params.q}
-            placeholder="Search notes, categories, amounts"
+            placeholder={showReceipts ? "Search vendors, types, people" : "Search notes, categories, amounts"}
             className="w-full bg-transparent outline-none placeholder:text-muted"
           />
         </label>
       </form>
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <Link
             key={f.value}
             href={href(params, { type: f.value })}
             className={`rounded-full px-4 py-2 text-sm font-semibold ring-1 ${
-              kind === f.value ? "bg-violet text-white ring-violet" : "bg-card ring-line"
+              filter === f.value
+                ? f.value === "receipts"
+                  ? "bg-sky text-white ring-sky"
+                  : "bg-violet text-white ring-violet"
+                : "bg-card ring-line"
             }`}
           >
             {f.label}
@@ -147,7 +164,43 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
       </div>
 
       {/* List */}
-      {days.size ? (
+      {showReceipts ? (
+        monthReceipts === null ? (
+          <p className="mt-6 rounded-3xl bg-card p-5 text-sm text-muted ring-1 ring-line">
+            Receipts need a quick database update: run <code className="font-mono text-xs">supabase/migrations/004_receipts.sql</code> in Supabase → SQL Editor.
+          </p>
+        ) : receipts.length ? (
+          <>
+            <p className="mt-4 px-1 text-xs text-muted">
+              {receipts.length} receipt{receipts.length === 1 ? "" : "s"} · Total {formatMoney(rt.total, currency)}
+              {meId ? ` · My share ${formatMoney(rt.mine, currency)}` : ""}
+            </p>
+            {[...receiptDays].map(([date, list]) => (
+              <section key={date} className="mt-4">
+                <div className="mb-1 flex justify-between px-1 text-sm font-bold text-muted">
+                  <h2>{dayLabel(date, now)}</h2>
+                  <span className="tabular-nums">{formatMoney(list.reduce((n, r) => n + r.total, 0), currency)}</span>
+                </div>
+                <ul className="divide-y divide-line rounded-3xl bg-card px-4 ring-1 ring-line">
+                  {list.map((r) => (
+                    <ReceiptRow
+                      key={r.id}
+                      receipt={r}
+                      currency={currency}
+                      myShare={myShareOf(r, meId)}
+                      detail={[receiptPeople(r), r.type?.name].filter(Boolean).join(" · ")}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </>
+        ) : (
+          <p className="mt-12 text-center text-muted">
+            {params.q ? `No receipt matches “${params.q}” this month.` : "No receipts this month yet."}
+          </p>
+        )
+      ) : days.size ? (
         [...days].map(([date, list]) => {
           const t = totals(list);
           return (

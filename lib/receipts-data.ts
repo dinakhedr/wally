@@ -71,17 +71,58 @@ export type SavedReceipt = {
   type: { name: string; emoji: string } | null;
 };
 
-export async function getReceipts(supabase: SupabaseClient, limit = 100): Promise<SavedReceipt[] | null> {
-  const { data, error } = await supabase
+export type ReceiptQuery = { limit?: number; from?: string; to?: string };
+
+/** Saved receipts, newest first. `from`/`to` (YYYY-MM-DD) limit them to purchase dates. Null before migration 004. */
+export async function getReceipts(supabase: SupabaseClient, opts: number | ReceiptQuery = 100): Promise<SavedReceipt[] | null> {
+  const { limit = 100, from, to } = typeof opts === "number" ? { limit: opts } : opts;
+  let q = supabase
     .from("receipts")
     .select("id, vendor_name, purchased_on, total, shares, note, expense_id, created_at, type:receipt_types(name, emoji)")
     .order("purchased_on", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(limit);
+  if (from) q = q.gte("purchased_on", from);
+  if (to) q = q.lte("purchased_on", to);
+  const { data, error } = await q;
   if (isMissingTable(error)) return null;
   return (data ?? []).map((r: Row) => ({
     ...r,
     total: Number(r.total),
     shares: (r.shares ?? []).map((s: Row) => ({ ...s, amount: Number(s.amount) })),
   })) as SavedReceipt[];
+}
+
+/** The people you split with, you first (for "my share" and person colours). Empty before migration 004. */
+export async function getSplitPeople(supabase: SupabaseClient): Promise<SplitPerson[]> {
+  const { data } = await supabase.from("people").select("*").order("is_me", { ascending: false }).order("sort_order").order("name");
+  return (data ?? []) as SplitPerson[];
+}
+
+/** Your own part of a receipt: the share of the person marked as you. */
+export function myShareOf(receipt: SavedReceipt, meId: string | undefined) {
+  return meId ? receipt.shares.find((s) => s.person_id === meId)?.amount ?? 0 : 0;
+}
+
+/** Totals for a list of receipts: all, yours, and each person's (by person id, in the order first seen). */
+export function receiptTotals(receipts: SavedReceipt[], meId: string | undefined) {
+  const byPerson = new Map<string, { name: string; amount: number }>();
+  let total = 0;
+  let mine = 0;
+  for (const r of receipts) {
+    total += r.total;
+    mine += myShareOf(r, meId);
+    for (const s of r.shares) {
+      const cur = byPerson.get(s.person_id) ?? { name: s.name, amount: 0 };
+      cur.amount += s.amount;
+      byPerson.set(s.person_id, cur);
+    }
+  }
+  return { total, mine, others: total - mine, byPerson: [...byPerson].filter(([, p]) => p.amount > 0) };
+}
+
+/** Text a receipt search matches: vendor, type and the people in it. */
+export function receiptMatches(r: SavedReceipt, search: string) {
+  const s = search.toLowerCase();
+  return [r.vendor_name, r.type?.name, r.note, ...r.shares.map((x) => x.name), String(r.total)].some((v) => v?.toLowerCase().includes(s));
 }
