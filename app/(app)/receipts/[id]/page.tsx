@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { deleteReceipt } from "@/app/receipt-actions";
@@ -89,7 +90,15 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
             </li>
           ))}
         </ul>
-        {receipt.expense_id && <p className="mt-3 text-xs text-muted">Your share is in your expenses.</p>}
+        {receipt.expense_id && (
+          <p className="mt-3 text-xs text-muted">
+            Your share is in{" "}
+            <Link href={`/activity?month=${receipt.purchased_on.slice(0, 7)}`} className="font-semibold text-violet">
+              Activity for {parseISODate(receipt.purchased_on).toLocaleDateString("en", { month: "long", year: "numeric" })}
+            </Link>
+            .
+          </p>
+        )}
       </section>
 
       <div className="mt-3">

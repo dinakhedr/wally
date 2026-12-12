@@ -352,7 +352,8 @@ function ReceiptEditor({
         })),
       );
       if (r.vendor && !vendor) setVendor(r.vendor.slice(0, 60));
-      if (r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.date <= today) setDate(r.date);
+      const readDate = r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.date <= today ? r.date : null;
+      if (readDate) setDate(readDate);
 
       // Charges printed on the receipt are used as printed.
       setCharges((list) => {
@@ -371,7 +372,12 @@ function ReceiptEditor({
         return [...next.filter((c) => !["fee", "discount"].includes(c.kind)), ...extra];
       });
       setReadTotal(r.total ?? null);
-      setMessage(`Found ${r.items.length} item${r.items.length === 1 ? "" : "s"}. Check them, then tick who each one is for.`);
+      // Say which date the receipt gave, so a wrong one is caught before saving (it decides the month in Activity).
+      const dateNote =
+        readDate && readDate !== today
+          ? ` Date from the receipt: ${parseISODate(readDate).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}. Tap the date to change it.`
+          : "";
+      setMessage(`Found ${r.items.length} item${r.items.length === 1 ? "" : "s"}.${dateNote} Check them, then tick who each one is for.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn’t read that receipt.");
     } finally {
