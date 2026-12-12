@@ -14,9 +14,8 @@ export type ReceiptSetup =
 // Starter receipt types and the expense category (by name) each one files your share under.
 const STARTER_TYPES: { name: string; emoji: string; category: string }[] = [
   { name: "Grocery", emoji: "🛒", category: "Groceries" },
-  { name: "Cafe", emoji: "☕", category: "Cafe & Restaurants" },
-  { name: "Restaurant", emoji: "🍽️", category: "Cafe & Restaurants" },
-  { name: "Food delivery", emoji: "🛵", category: "Cafe & Restaurants" },
+  { name: "Cafe & Restaurant", emoji: "☕", category: "Cafe & Restaurants" },
+  { name: "Food delivery", emoji: "🛵", category: "Groceries" },
   { name: "Shopping", emoji: "🛍️", category: "Shopping" },
   { name: "Pharmacy", emoji: "💊", category: "Health" },
 ];

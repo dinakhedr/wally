@@ -31,6 +31,10 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   const shares = ((receipt.shares ?? []) as { person_id: string; name: string; amount: number }[]).map((s) => ({ ...s, amount: Number(s.amount) }));
   const nameOf = new Map(shares.map((s) => [s.person_id, s.name]));
   const items = ((itemRows ?? []) as Item[]).map((i) => ({ ...i, amount: Number(i.amount) }));
+  const lineItems = items.filter((i) => i.kind === "item");
+  const itemsTotal = lineItems.reduce((sum, i) => sum + i.amount, 0);
+  const CHARGE_ORDER: LineKind[] = ["service", "tax", "delivery", "discount", "tip", "fee"];
+  const charges = items.filter((i) => i.kind !== "item").sort((a, b) => CHARGE_ORDER.indexOf(a.kind) - CHARGE_ORDER.indexOf(b.kind));
   const type = (Array.isArray(receipt.type) ? receipt.type[0] : receipt.type) as { name: string; emoji: string } | null;
   const dateText = parseISODate(receipt.purchased_on).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
   const who = (ids: string[]) => {
@@ -66,13 +70,17 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
         <CopySummary text={summaryText({ vendor: receipt.vendor_name, date: dateText, currency, shares, total })} />
       </div>
 
-      <section className="mt-3 rounded-3xl bg-card px-4 py-2 ring-1 ring-line">
+      <section className="mt-3 rounded-3xl bg-card px-4 pb-2 pt-3 ring-1 ring-line">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-muted">Items</h2>
+          <span className="text-sm font-bold tabular-nums">{formatMoney(itemsTotal, currency)}</span>
+        </div>
         <ul className="divide-y divide-line">
-          {items.map((i) => (
+          {lineItems.map((i) => (
             <li key={i.id} className="flex items-baseline gap-3 py-2.5">
               <span className="min-w-0 flex-1">
-                <span dir="auto" className={`block truncate text-sm font-semibold ${i.kind === "item" ? "" : "text-muted"}`}>
-                  {i.kind === "item" ? i.name : `${LINE_LABEL[i.kind]}${i.name && i.name !== LINE_LABEL[i.kind] ? ` · ${i.name}` : ""}`}
+                <span dir="auto" className="block truncate text-sm font-semibold">
+                  {i.name}
                 </span>
                 <span className="block truncate text-xs text-muted">{who(i.person_ids)}</span>
               </span>
@@ -81,6 +89,31 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
           ))}
         </ul>
       </section>
+
+      {charges.length > 0 && (
+        <section className="mt-3 rounded-3xl bg-card px-4 pb-2 pt-3 ring-1 ring-line">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wide text-muted">Service, tax and other charges</h2>
+          </div>
+          <ul className="divide-y divide-line">
+            {charges.map((i) => (
+              <li key={i.id} className="flex items-baseline gap-3 py-2.5">
+                <span className="min-w-0 flex-1">
+                  <span dir="auto" className="block truncate text-sm font-semibold">
+                    {LINE_LABEL[i.kind]}
+                    {i.name && i.name !== LINE_LABEL[i.kind] ? ` · ${i.name}` : ""}
+                  </span>
+                  <span className="block truncate text-xs text-muted">{who(i.person_ids)}</span>
+                </span>
+                <span className={`text-sm font-bold tabular-nums ${i.kind === "discount" ? "text-mint-ink" : ""}`}>
+                  {i.kind === "discount" ? "−" : ""}
+                  {formatMoney(Math.abs(i.amount), currency)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {receipt.note && <p className="mt-3 px-1 text-sm text-muted">{receipt.note}</p>}
 
       <div className="mt-4">
