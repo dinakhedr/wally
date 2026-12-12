@@ -167,3 +167,12 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   .nav-progress { animation: none; width: 100%; opacity: .6; }
 }
+
+/* While the next screen loads, the current one fades back so the tap clearly registered. */
+main > * {
+  transition: opacity 0.2s ease;
+}
+html[data-navigating] main > :not(nav) {
+  opacity: 0.45;
+  pointer-events: none;
+}

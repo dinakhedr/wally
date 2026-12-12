@@ -16,6 +16,13 @@ export function NavProgress() {
   // The new screen arrived.
   useEffect(() => setActive(false), [pathname, search]);
 
+  // While a screen loads, the page behind dims a little (see globals.css), so it is clear the tap worked.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (active) root.dataset.navigating = "";
+    else delete root.dataset.navigating;
+  }, [active]);
+
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -39,7 +46,12 @@ export function NavProgress() {
 
   if (!active) return null;
   return (
-    <div className="fixed inset-x-0 top-0 z-[60] h-[3px] overflow-hidden bg-violet-soft" role="progressbar" aria-label="Loading">
+    <div
+      className="fixed inset-x-0 z-[60] h-1 overflow-hidden bg-violet-soft"
+      style={{ top: "env(safe-area-inset-top, 0px)" }}
+      role="progressbar"
+      aria-label="Loading"
+    >
       <div className="nav-progress h-full w-1/3 rounded-full bg-violet" />
     </div>
   );
