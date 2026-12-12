@@ -23,7 +23,7 @@ const schema = z.object({
     .array(
       z.object({
         name: z.string().describe("Item name as printed (keep Arabic as Arabic)"),
-        quantity: z.number().nullable(),
+        quantity: z.number().nullable().describe("How many units of this item were bought (e.g. 6 for 6 × 25.00), as printed; null if not shown"),
         amount: z.number().describe("Line total for this item (quantity × unit price), after any per-line discount"),
       }),
     )
@@ -93,7 +93,7 @@ async function read(model: Parameters<typeof generateText>[0]["model"], images: 
             text:
               "These are screenshots of one shopping, grocery, cafe or restaurant receipt (or an order summary from a delivery app). " +
               "Several screenshots may show overlapping parts of the same receipt: list each item only once. " +
-              "Read every purchased item with its line total. Put delivery, service charge, tax/VAT, tips, other fees and receipt-level discounts " +
+              "Read every purchased item with its quantity and its line total (quantity × unit price). Keep the quantity out of the item name. Put delivery, service charge, tax/VAT, tips, other fees and receipt-level discounts " +
               "in their own fields, not in items. Use numbers without currency symbols or thousands separators. " +
               "If the text is not a receipt, return an empty items list.",
           },

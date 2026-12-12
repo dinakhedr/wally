@@ -6,11 +6,19 @@ import { BackHeader } from "@/components/forms/BackHeader";
 import { Toast } from "@/components/Toast";
 import { getProfile } from "@/lib/data";
 import { formatMoney, parseISODate } from "@/lib/format";
-import { LINE_LABEL, personColors, summaryText, type LineKind } from "@/lib/receipt";
+import { LINE_LABEL, formatQty, hasUnits, personColors, summaryText, type LineKind } from "@/lib/receipt";
 import { requireUser } from "@/lib/supabase/server";
 import { CopySummary } from "./CopySummary";
 
-type Item = { id: string; kind: LineKind; name: string; amount: number; person_ids: string[] };
+type Item = {
+  id: string;
+  kind: LineKind;
+  name: string;
+  amount: number;
+  person_ids: string[];
+  quantity?: number | null; // from migration 006
+  person_units?: number[] | null;
+};
 
 export default async function ReceiptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
   const [{ id }, { saved }] = await Promise.all([params, searchParams]);
@@ -22,7 +30,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       .select("id, vendor_name, purchased_on, total, shares, note, expense_id, type:receipt_types(name, emoji)")
       .eq("id", id)
       .maybeSingle(),
-    supabase.from("receipt_items").select("id, kind, name, amount, person_ids").eq("receipt_id", id).order("position"),
+    supabase.from("receipt_items").select("*").eq("receipt_id", id).order("position"),
     supabase.from("people").select("*").order("is_me", { ascending: false }).order("sort_order").order("name"),
   ]);
   if (!receipt) notFound();
@@ -32,13 +40,26 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   const shares = ((receipt.shares ?? []) as { person_id: string; name: string; amount: number }[]).map((s) => ({ ...s, amount: Number(s.amount) }));
   const colorOf = personColors((peopleRows ?? []) as { id: string; color?: string | null }[]);
   const nameOf = new Map(shares.map((s) => [s.person_id, s.name]));
-  const items = ((itemRows ?? []) as Item[]).map((i) => ({ ...i, amount: Number(i.amount) }));
+  const items = ((itemRows ?? []) as Item[]).map((i) => ({
+    ...i,
+    amount: Number(i.amount),
+    quantity: i.quantity == null ? null : Number(i.quantity),
+    person_units: Array.isArray(i.person_units) ? i.person_units.map(Number) : null,
+  }));
   const lineItems = items.filter((i) => i.kind === "item");
   const itemsTotal = lineItems.reduce((sum, i) => sum + i.amount, 0);
   const CHARGE_ORDER: LineKind[] = ["service", "tax", "delivery", "discount", "tip", "fee"];
   const charges = items.filter((i) => i.kind !== "item").sort((a, b) => CHARGE_ORDER.indexOf(a.kind) - CHARGE_ORDER.indexOf(b.kind));
   const type = (Array.isArray(receipt.type) ? receipt.type[0] : receipt.type) as { name: string; emoji: string } | null;
   const dateText = parseISODate(receipt.purchased_on).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  /** "Me 4 · Rana 2" for an item split by units. */
+  const whoUnits = (i: (typeof items)[number]) =>
+    hasUnits(i.person_ids, i.person_units)
+      ? i.person_ids
+          .map((p, at) => (nameOf.has(p) && i.person_units![at] > 0 ? `${nameOf.get(p)} ${formatQty(i.person_units![at])}` : null))
+          .filter(Boolean)
+          .join(" · ")
+      : null;
   const who = (ids: string[]) => {
     const names = ids.map((p) => nameOf.get(p)).filter(Boolean);
     return names.length === shares.length && shares.length > 1 ? "Everyone" : names.join(", ");
@@ -86,10 +107,16 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
               <span className="min-w-0 flex-1">
                 <span dir="auto" className="block truncate text-sm font-semibold">
                   {i.name}
+                  {i.quantity && i.quantity !== 1 ? <span className="font-bold text-sky"> ×{formatQty(i.quantity)}</span> : null}
                 </span>
-                <span className="block truncate text-xs text-muted">{who(i.person_ids)}</span>
+                <span className="block truncate text-xs text-muted">{whoUnits(i) ?? who(i.person_ids)}</span>
               </span>
-              <span className="text-sm font-bold tabular-nums">{formatMoney(i.amount, currency)}</span>
+              <span className="text-right">
+                <span className="block text-sm font-bold tabular-nums">{formatMoney(i.amount, currency)}</span>
+                {i.quantity && i.quantity !== 1 ? (
+                  <span className="block text-[11px] text-muted tabular-nums">{formatMoney(i.amount / i.quantity, currency)} each</span>
+                ) : null}
+              </span>
             </li>
           ))}
         </ul>

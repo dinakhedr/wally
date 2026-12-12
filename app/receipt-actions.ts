@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/supabase/server";
-import { CHARGE_KINDS, isPersonColor, splitReceipt, type Line, type LineKind } from "@/lib/receipt";
+import { CHARGE_KINDS, isPersonColor, splitReceipt, unitsMismatch, type Line, type LineKind } from "@/lib/receipt";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const KINDS: LineKind[] = ["item", ...CHARGE_KINDS];
@@ -181,9 +181,19 @@ export async function saveReceipt(payload: ReceiptPayload): Promise<FormState> {
       name: String(l.name ?? "").trim().slice(0, 80),
       amount: Math.round(Number(l.amount) * 100) / 100,
       personIds: Array.isArray(l.personIds) ? l.personIds.map(String).slice(0, 50) : [],
+      quantity: Number(l.quantity),
+      units: Array.isArray(l.units) ? l.units.slice(0, 50).map(Number) : null,
     }))
     .filter((l) => Number.isFinite(l.amount) && l.amount !== 0)
-    .map((l) => ({ ...l, name: l.name || (l.kind === "item" ? "Item" : l.kind[0].toUpperCase() + l.kind.slice(1)) }));
+    .map((l) => {
+      const isItem = l.kind === "item";
+      const quantity = isItem && Number.isFinite(l.quantity) && l.quantity > 0 && l.quantity < 1e5 ? Math.round(l.quantity * 1000) / 1000 : null;
+      const units = isItem && l.units && l.units.length === l.personIds.length && l.personIds.length > 1 ? l.units : null;
+      return { ...l, quantity, units, name: l.name || (isItem ? "Item" : l.kind[0].toUpperCase() + l.kind.slice(1)) };
+    });
+
+  const badUnits = lines.find((l) => l.units && unitsMismatch(l));
+  if (badUnits) return { error: `Units for ${badUnits.name} don’t add up to its quantity.` };
 
   if (!lines.some((l) => l.kind === "item")) return { error: "Add at least one item." };
 
@@ -239,9 +249,14 @@ export async function saveReceipt(payload: ReceiptPayload): Promise<FormState> {
     .single();
   if (error || !receipt) return { error: "Couldn’t save. Please try again." };
 
-  const { error: itemsError } = await supabase.from("receipt_items").insert(
-    lines.map((l, i) => ({ receipt_id: receipt.id, position: i, kind: l.kind, name: l.name, amount: l.amount, person_ids: l.personIds })),
-  );
+  const rows = lines.map((l, i) => ({ receipt_id: receipt.id, position: i, kind: l.kind, name: l.name, amount: l.amount, person_ids: l.personIds }));
+  let { error: itemsError } = await supabase
+    .from("receipt_items")
+    .insert(rows.map((r, i) => ({ ...r, quantity: lines[i].quantity ?? null, person_units: lines[i].units ?? null })));
+  // Before migration 006 the quantity columns don't exist: save without them (the split itself is already in receipts.shares).
+  if (itemsError && /quantity|person_units/.test(itemsError.message ?? "")) {
+    ({ error: itemsError } = await supabase.from("receipt_items").insert(rows));
+  }
   if (itemsError) {
     await supabase.from("receipts").delete().eq("id", receipt.id);
     return { error: "Couldn’t save. Please try again." };

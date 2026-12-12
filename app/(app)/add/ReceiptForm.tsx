@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState, useTransition } from "react";
-import { CalendarDays, ChevronDown, ImagePlus, LoaderCircle, Plus, ScanText, Settings2, Trash2, UserPlus, X } from "lucide-react";
+import { CalendarDays, ChevronDown, ImagePlus, LoaderCircle, Minus, Plus, ScanText, Settings2, Trash2, UserPlus, X } from "lucide-react";
 import { addPerson, addVendor, saveReceipt } from "@/app/receipt-actions";
 import { AddTabs } from "@/components/AddTabs";
 import { QUICK_SLOTS, QuickPicker } from "@/components/QuickPicker";
@@ -12,16 +12,26 @@ import {
   DEFAULT_TAX_PCT,
   LINE_LABEL,
   chargeFromPct,
+  formatQty,
   itemsSubtotal,
   personColors,
   splitReceipt,
+  unitsMismatch,
   type Line,
   type LineKind,
 } from "@/lib/receipt";
 import type { ReceiptSetup, SplitPerson, Vendor } from "@/lib/receipts-data";
 import type { Category } from "@/lib/types";
 
-type Item = { key: number; name: string; amount: string; personIds: string[] };
+type Item = {
+  key: number;
+  name: string;
+  amount: string; // line total
+  qty: number;
+  personIds: string[];
+  /** Units each ticked person had; null splits the item equally. */
+  units: Record<string, number> | null;
+};
 type Charge = {
   key: number;
   kind: Exclude<LineKind, "item">;
@@ -158,7 +168,15 @@ function ReceiptEditor({
   const defaultItemPeople = () => (me && onReceipt.includes(me.id) ? [me.id] : onReceipt.slice(0, 1));
 
   // ── Derived lines and the split ──
-  const itemLines: Line[] = items.map((i) => ({ kind: "item", name: i.name, amount: num(i.amount), personIds: i.personIds }));
+  const itemLines: Line[] = items.map((i) => ({
+    kind: "item",
+    name: i.name,
+    amount: num(i.amount),
+    personIds: i.personIds,
+    quantity: i.qty,
+    units: i.units ? i.personIds.map((id) => i.units![id] ?? 0) : null,
+  }));
+  const unitsOff = items.filter((i) => i.units && unitsMismatch({ personIds: i.personIds, quantity: i.qty, units: i.personIds.map((id) => i.units![id] ?? 0) }));
   const lines: Line[] = useMemo(() => {
     const out: Line[] = [...itemLines];
     for (const c of charges) {
@@ -179,7 +197,7 @@ function ReceiptEditor({
     if (onReceipt.includes(id)) {
       if (onReceipt.length === 1) return;
       setOnReceipt(onReceipt.filter((x) => x !== id));
-      setItems((list) => list.map((i) => ({ ...i, personIds: i.personIds.filter((x) => x !== id) })));
+      setItems((list) => list.map((i) => withPeople(i, i.personIds.filter((x) => x !== id))));
       setCharges((list) => list.map((c) => ({ ...c, personIds: c.personIds.filter((x) => x !== id) })));
     } else {
       setOnReceipt([...onReceipt, id]);
@@ -240,13 +258,42 @@ function ReceiptEditor({
 
   // ── Items ──
   const updateItem = (k: number, patch: Partial<Item>) => setItems((list) => list.map((i) => (i.key === k ? { ...i, ...patch } : i)));
+  /** Changes who's ticked on an item; in a by-units split, a newly ticked person starts at 0 units. */
+  const withPeople = (i: Item, personIds: string[]): Item => {
+    if (!i.units) return { ...i, personIds };
+    const units = Object.fromEntries(personIds.map((p) => [p, i.units![p] ?? 0]));
+    return { ...i, personIds, units: personIds.length > 1 ? units : null };
+  };
+  const toggleItemPerson = (k: number, id: string) =>
+    setItems((list) =>
+      list.map((i) => (i.key === k ? withPeople(i, i.personIds.includes(id) ? i.personIds.filter((p) => p !== id) : [...i.personIds, id]) : i)),
+    );
+  /** Starts a by-units split: units shared out as evenly as they go, you first. */
+  function splitByUnits(k: number) {
+    setItems((list) =>
+      list.map((i) => {
+        if (i.key !== k) return i;
+        const whole = Math.round(i.qty);
+        const n = i.personIds.length;
+        const units = Object.fromEntries(i.personIds.map((p, at) => [p, Math.floor(whole / n) + (at < whole % n ? 1 : 0)]));
+        return { ...i, units };
+      }),
+    );
+  }
+  const stepUnits = (k: number, id: string, by: number) =>
+    setItems((list) =>
+      list.map((i) => (i.key === k && i.units ? { ...i, units: { ...i.units, [id]: Math.max(0, (i.units[id] ?? 0) + by) } } : i)),
+    );
+  /** Quantity changes keep the line total; the price per unit follows. */
+  const stepQty = (k: number, by: number) =>
+    setItems((list) => list.map((i) => (i.key === k ? { ...i, qty: Math.max(1, Math.round((i.qty + by) * 1000) / 1000) } : i)));
   const togglePersonOn = <T extends { key: number; personIds: string[] }>(list: T[], k: number, id: string) =>
     list.map((x) => (x.key === k ? { ...x, personIds: x.personIds.includes(id) ? x.personIds.filter((p) => p !== id) : [...x.personIds, id] } : x));
   function addItem() {
-    setItems((list) => [...list, { key: key(), name: "", amount: "", personIds: defaultItemPeople() }]);
+    setItems((list) => [...list, { key: key(), name: "", amount: "", qty: 1, personIds: defaultItemPeople(), units: null }]);
   }
   function assignAll(id: string) {
-    setItems((list) => list.map((i) => ({ ...i, personIds: [id] })));
+    setItems((list) => list.map((i) => ({ ...i, personIds: [id], units: null })));
   }
 
   // ── Charges ──
@@ -297,9 +344,11 @@ function ReceiptEditor({
       setItems(
         r.items.map((it) => ({
           key: key(),
-          name: it.quantity && it.quantity > 1 ? `${it.name} ×${it.quantity}` : it.name,
+          name: it.name,
           amount: money2(it.amount),
+          qty: it.quantity && it.quantity > 0 ? Math.round(it.quantity * 1000) / 1000 : 1,
           personIds: defaultItemPeople(),
+          units: null,
         })),
       );
       if (r.vendor && !vendor) setVendor(r.vendor.slice(0, 60));
@@ -336,6 +385,7 @@ function ReceiptEditor({
     setError(null);
     if (!items.length) return setError("Add at least one item.");
     if (split.unassigned) return setError(`${split.unassigned} line${split.unassigned === 1 ? " has" : "s have"} nobody ticked.`);
+    if (unitsOff.length) return setError(`Units for ${unitsOff[0].name || "an item"} don’t add up to its quantity.`);
     if (myShare > 0 && !categoryId) return setError("Pick a category for your share.");
     startSaving(async () => {
       const res = await saveReceipt({ typeId, vendorName: vendor, date, categoryId, note, peopleIds: onReceipt, lines });
@@ -370,6 +420,66 @@ function ReceiptEditor({
       ))}
     </div>
   );
+
+  const UnitsSplit = ({ item: i }: { item: Item }) => {
+    const ticked = shown.filter((p) => i.personIds.includes(p.id));
+    const given = i.units ? ticked.reduce((n, p) => n + (i.units![p.id] ?? 0), 0) : 0;
+    const line = itemLines.find((_, at) => items[at].key === i.key);
+    const partOf = (id: string) => {
+      if (!line) return 0;
+      const s = splitReceipt([{ ...line }], ticked).shares.find((x) => x.person_id === id);
+      return s?.amount ?? 0;
+    };
+    const seg = (on: boolean) => `rounded-full px-2.5 py-1 transition ${on ? "bg-sky text-white" : "text-muted"}`;
+    return (
+      <div className="mt-2 rounded-xl bg-card p-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="px-1 text-xs font-bold text-muted">Split {formatQty(i.qty)}</span>
+          <div className="flex rounded-full bg-card-2 p-0.5 text-[11px] font-bold">
+            <button type="button" aria-pressed={!i.units} onClick={() => updateItem(i.key, { units: null })} className={seg(!i.units)}>
+              Equally
+            </button>
+            <button type="button" aria-pressed={!!i.units} onClick={() => !i.units && splitByUnits(i.key)} className={seg(!!i.units)}>
+              By units
+            </button>
+          </div>
+        </div>
+        {i.units && (
+          <>
+            <ul className="mt-1.5 space-y-1">
+              {ticked.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-2 text-sm">
+                  <span className="flex min-w-0 items-center gap-2 font-semibold">
+                    <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${colorOf(p.id).dot}`} />
+                    <span className="truncate">{p.name}</span>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="flex items-center rounded-full bg-card-2">
+                      <button type="button" aria-label={`One less for ${p.name}`} onClick={() => stepUnits(i.key, p.id, -1)} className="px-2 py-1 text-sky">
+                        <Minus size={12} />
+                      </button>
+                      <span className="min-w-5 text-center text-xs font-bold tabular-nums">{i.units![p.id] ?? 0}</span>
+                      <button type="button" aria-label={`One more for ${p.name}`} onClick={() => stepUnits(i.key, p.id, 1)} className="px-2 py-1 text-sky">
+                        <Plus size={12} />
+                      </button>
+                    </span>
+                    <span className="w-20 text-right text-xs text-muted tabular-nums">{formatMoney(partOf(p.id), currency)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className={`mt-1.5 px-1 text-[11px] font-semibold ${given === i.qty ? "text-mint-ink" : "text-sun"}`}>
+              {given === i.qty
+                ? `All ${formatQty(i.qty)} units shared out`
+                : given < i.qty
+                  ? `${formatQty(given)} of ${formatQty(i.qty)} units given, ${formatQty(i.qty - given)} left`
+                  : `${formatQty(given)} units given, but the item has ${formatQty(i.qty)}`}
+            </p>
+          </>
+        )}
+      </div>
+    );
+  };
 
   return (
     <Shell>
@@ -573,9 +683,26 @@ function ReceiptEditor({
                   <Trash2 size={16} />
                 </button>
               </div>
-              <div className="mt-2">
-                <PeopleChips ids={i.personIds} onToggle={(id) => setItems((list) => togglePersonOn(list, i.key, id))} />
+              <div className="mt-1.5 flex items-center gap-2 text-xs text-muted">
+                <span className="flex items-center rounded-full bg-card ring-1 ring-line">
+                  <button type="button" aria-label="One less" onClick={() => stepQty(i.key, -1)} disabled={i.qty <= 1} className="px-2 py-1 text-sky disabled:text-muted/50">
+                    <Minus size={12} />
+                  </button>
+                  <span className="min-w-5 text-center font-bold text-ink tabular-nums" aria-label="Quantity">
+                    {formatQty(i.qty)}
+                  </span>
+                  <button type="button" aria-label="One more" onClick={() => stepQty(i.key, 1)} className="px-2 py-1 text-sky">
+                    <Plus size={12} />
+                  </button>
+                </span>
+                <span className="tabular-nums">{i.qty !== 1 && num(i.amount) ? `× ${formatMoney(num(i.amount) / i.qty, currency)} each` : "Qty"}</span>
               </div>
+              <div className="mt-2">
+                <PeopleChips ids={i.personIds} onToggle={(id) => toggleItemPerson(i.key, id)} />
+              </div>
+              {i.personIds.length > 1 && Number.isInteger(i.qty) && i.qty > 1 && (
+                <UnitsSplit item={i} />
+              )}
             </li>
           ))}
         </ul>
@@ -685,6 +812,11 @@ function ReceiptEditor({
         {readTotal != null && (
           <p className={`mt-2 text-xs font-semibold ${totalOff ? "text-sun" : "text-mint-ink"}`}>
             {totalOff ? `The receipt says ${formatMoney(readTotal, currency)}. Check the items and charges.` : "Matches the receipt’s total."}
+          </p>
+        )}
+        {unitsOff.length > 0 && (
+          <p className="mt-2 text-xs font-semibold text-sun">
+            Units for {unitsOff.map((i) => i.name || "an item").join(", ")} don’t add up yet.
           </p>
         )}
         {split.unassigned > 0 && (

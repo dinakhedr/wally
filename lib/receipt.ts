@@ -3,7 +3,8 @@
  * and the server (which recomputes everything before saving).
  *
  * How a receipt is split:
- * - An item is split equally between the people ticked on it.
+ * - An item is split equally between the people ticked on it, or by units
+ *   when you say how many each person had (6 juices: you 4, Rana 2).
  * - Service, tax and discounts follow what each ticked person ordered
  *   (12% service on EGP 200 of food is EGP 24 for that person).
  * - Delivery, tips and other fees are split equally between the people ticked.
@@ -34,8 +35,12 @@ const PROPORTIONAL: LineKind[] = ["service", "tax", "discount"];
 export type Line = {
   kind: LineKind;
   name: string;
-  amount: number; // discounts are negative
+  amount: number; // discounts are negative; for items, the line total (quantity × unit price)
   personIds: string[];
+  /** How many units the line covers (items only). Missing means 1. */
+  quantity?: number | null;
+  /** Units each ticked person had, in the same order as personIds. Missing means split equally. */
+  units?: number[] | null;
 };
 
 export type Person = { id: string; name: string; is_me: boolean };
@@ -64,6 +69,43 @@ function apportion(total: number, weights: number[]): number[] {
   return out;
 }
 
+/** True when `units` can be used to split a line between `personIds`. */
+export function hasUnits(personIds: string[], units?: number[] | null): units is number[] {
+  return (
+    Array.isArray(units) &&
+    units.length === personIds.length &&
+    units.every((u) => Number.isFinite(u) && u >= 0) &&
+    units.some((u) => u > 0)
+  );
+}
+
+/**
+ * How an item is shared between the people ticked on it who are on the receipt:
+ * by units when given, otherwise equally. Returns the people and their weights.
+ */
+export function itemWeights(personIds: string[], units: number[] | null | undefined, keep: (id: string) => boolean) {
+  const byUnits = hasUnits(personIds, units);
+  const ids: string[] = [];
+  const weights: number[] = [];
+  personIds.forEach((id, i) => {
+    if (!keep(id)) return;
+    ids.push(id);
+    weights.push(byUnits ? units[i] : 1);
+  });
+  return { ids, weights, byUnits };
+}
+
+/** Units given that don't add up to the item's quantity, e.g. 5 of 6. Null when fine. */
+export function unitsMismatch(line: Pick<Line, "personIds" | "quantity" | "units">): { given: number; quantity: number } | null {
+  if (!line.units) return null;
+  const quantity = line.quantity ?? 1;
+  const given = line.units.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
+  return Math.abs(given - quantity) < 0.001 && hasUnits(line.personIds, line.units) ? null : { given, quantity };
+}
+
+/** "6" or "1.5", for showing a quantity. */
+export const formatQty = (n: number) => String(Math.round(n * 1000) / 1000);
+
 export function splitReceipt(lines: Line[], people: Person[]): { shares: Share[]; total: number; unassigned: number } {
   const ids = people.map((p) => p.id);
   const byId = new Map<string, number>(ids.map((id) => [id, 0]));
@@ -78,12 +120,12 @@ export function splitReceipt(lines: Line[], people: Person[]): { shares: Share[]
     if (l.kind !== "item") continue;
     const amount = cents(l.amount);
     total += amount;
-    const who = valid(l);
+    const { ids: who, weights } = itemWeights(l.personIds, l.units, (id) => byId.has(id));
     if (!who.length) {
       unassigned += 1;
       continue;
     }
-    apportion(amount, who.map(() => 1)).forEach((c, i) => {
+    apportion(amount, weights).forEach((c, i) => {
       byId.set(who[i], byId.get(who[i])! + c);
       itemsOf.set(who[i], itemsOf.get(who[i])! + c);
     });
@@ -132,7 +174,7 @@ export function summaryText(opts: {
   currency: string;
   shares: Share[];
   total: number;
-  items?: { kind: LineKind; name: string; amount: number; person_ids: string[] }[];
+  items?: { kind: LineKind; name: string; amount: number; person_ids: string[]; quantity?: number | null; person_units?: number[] | null }[];
 }) {
   const money = (n: number) => `${opts.currency} ${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const plain = (n: number) => n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -144,12 +186,18 @@ export function summaryText(opts: {
     const rows: string[] = [];
     let itemsCents = 0;
     for (const l of lines) {
-      const ids = l.person_ids.filter((id) => opts.shares.some((x) => x.person_id === id));
+      const { ids, weights, byUnits } = itemWeights(l.person_ids, l.person_units, (id) => opts.shares.some((x) => x.person_id === id));
       const at = ids.indexOf(s.person_id);
       if (at < 0) continue;
-      const part = apportion(cents(l.amount), ids.map(() => 1))[at];
+      const part = apportion(cents(l.amount), weights)[at];
+      if (part === 0 && byUnits) continue;
       itemsCents += part;
-      rows.push(`• ${l.name}${ids.length > 1 ? ` (shared by ${ids.length})` : ""}: ${plain(part / 100)}`);
+      const qty = Number(l.quantity ?? 1);
+      const label =
+        byUnits && ids.length > 1
+          ? ` (${formatQty(weights[at])} of ${formatQty(qty)})`
+          : `${qty > 1 ? ` ×${formatQty(qty)}` : ""}${ids.length > 1 ? ` (shared by ${ids.length})` : ""}`;
+      rows.push(`• ${l.name}${label}: ${plain(part / 100)}`);
     }
     const rest = cents(s.amount) - itemsCents;
     if (rest !== 0) rows.push(`• Service, tax and other charges: ${plain(rest / 100)}`);
