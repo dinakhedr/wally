@@ -130,8 +130,8 @@ function ReceiptEditor({
 
   const [items, setItems] = useState<Item[]>([]);
   const [charges, setCharges] = useState<Charge[]>(() => [
-    { key: key(), kind: "service", name: "Service", on: false, mode: "pct", pct: String(DEFAULT_SERVICE_PCT), amount: "", personIds: everyone },
-    { key: key(), kind: "tax", name: "Tax", on: false, mode: "pct", pct: String(DEFAULT_TAX_PCT), amount: "", personIds: everyone },
+    { key: key(), kind: "service", name: "Service", on: true, mode: "pct", pct: String(DEFAULT_SERVICE_PCT), amount: "", personIds: everyone },
+    { key: key(), kind: "tax", name: "Tax", on: true, mode: "pct", pct: String(DEFAULT_TAX_PCT), amount: "", personIds: everyone },
     { key: key(), kind: "delivery", name: "Delivery", on: false, mode: "amount", pct: "", amount: "", personIds: everyone },
     { key: key(), kind: "tip", name: "Tip", on: false, mode: "amount", pct: "", amount: "", personIds: everyone },
   ]);
@@ -487,6 +487,9 @@ function ReceiptEditor({
             </span>
           )}
         </div>
+        {items.length === 0 && (
+          <p className="px-1 pb-2 text-sm text-muted">Upload screenshots above to fill in the items, or add them one by one.</p>
+        )}
         <ul className="space-y-2">
           {items.map((i) => (
             <li key={i.key} className={`rounded-2xl bg-card-2 p-2.5 ${i.personIds.length ? "" : "ring-2 ring-sun"}`}>
