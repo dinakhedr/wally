@@ -36,6 +36,8 @@ See [`docs/design.md`](docs/design.md) for the full design spec and roadmap.
 2. Environment variables:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `GEMINI_API_KEY` (optional): a free key from Google AI Studio, used to read
+     receipt screenshots. Without it, reading goes through Vercel AI Gateway.
 3. Deploy, then put the deployed URL into Supabase’s URL Configuration (step 1.3).
 
 ## Local development

@@ -2,7 +2,7 @@
   "name": "wally",
   "version": "0.1.0",
   "private": true,
-  "description": "Wally \u2014 knows where your money goes.",
+  "description": "Wally — knows where your money goes.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.138",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.118.0",
     "ai": "^7.1.4",
