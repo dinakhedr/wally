@@ -5,10 +5,10 @@ import { useActionState, useMemo, useState } from "react";
 import { CalendarDays, Delete, PencilLine, Search, X } from "lucide-react";
 import { addEntry, type AddState } from "@/app/actions";
 import { CategoryBubble } from "@/components/CategoryBubble";
+import { QuickPicker } from "@/components/QuickPicker";
 import { parseISODate, toISODate } from "@/lib/format";
 import type { Category, Kind } from "@/lib/types";
 
-const RECENT = 6;
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"] as const;
 
 /** Applies one keypad press to the amount text: max 2 decimals, 10 digits. */
@@ -51,14 +51,6 @@ export function AddForm({
   const [showAll, setShowAll] = useState(false);
 
   const ofKind = useMemo(() => categories.filter((c) => c.kind === kind), [categories, kind]);
-  const selected = ofKind.find((c) => c.id === categoryId) ?? null;
-
-  // The 6 most recent; a category picked from "All" takes the last spot so it stays visible.
-  const recent = useMemo(() => {
-    const top = ofKind.slice(0, RECENT);
-    if (selected && !top.some((c) => c.id === selected.id)) top[top.length - 1] = selected;
-    return top;
-  }, [ofKind, selected]);
 
   const yesterday = (() => {
     const d = parseISODate(today);
@@ -105,31 +97,16 @@ export function AddForm({
           <span className="w-10" />
         </div>
 
-        {/* 1. Category: the 6 most recent as a two-column list, full names */}
-        <div className="mt-4 rounded-3xl bg-card p-2 ring-1 ring-line">
-          <div className="flex items-baseline justify-between px-2 pb-1.5 pt-1">
-            <span className="text-xs font-bold uppercase tracking-wide text-muted">Recent</span>
-            <button type="button" onClick={() => setShowAll(true)} className="text-sm font-bold text-violet">
-              All ›
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-x-1.5 gap-y-0.5">
-            {recent.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setCategoryId(c.id)}
-                aria-pressed={c.id === categoryId}
-                className={`flex min-h-12 items-center gap-2.5 rounded-2xl py-1.5 pl-1.5 pr-2.5 text-left text-sm font-bold leading-tight transition active:scale-[.98] ${
-                  c.id === categoryId ? "bg-violet-soft ring-2 ring-violet" : ""
-                }`}
-              >
-                <CategoryBubble emoji={c.emoji} color={c.color} size="sm" />
-                <span className="min-w-0">{c.name}</span>
-              </button>
-            ))}
-          </div>
-          {!recent.length && <p className="px-2 py-3 text-sm text-muted">No categories yet. Tap All to pick one.</p>}
+        {/* 1. Category: the most recent as small round icons, 5 across */}
+        <div className="mt-4">
+          <QuickPicker
+            title="Recent"
+            options={ofKind}
+            selectedId={categoryId}
+            onPick={setCategoryId}
+            onMore={() => setShowAll(true)}
+            empty="No categories yet. Tap All to pick one."
+          />
         </div>
 
         {/* 2. Amount */}
