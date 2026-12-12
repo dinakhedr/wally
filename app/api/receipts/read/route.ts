@@ -1,9 +1,7 @@
 import { APICallError, generateText, Output, RetryError } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { z } from "zod";
-import { pickReceiptDate } from "@/lib/receipt";
 import { requireUser } from "@/lib/supabase/server";
-import { getToday } from "@/lib/today";
 
 // Reading a few receipt photos can take a while.
 export const maxDuration = 60;
@@ -19,8 +17,6 @@ const MAX_BYTES = 4 * 1024 * 1024;
 
 const schema = z.object({
   vendor: z.string().nullable().describe("Shop, supermarket, cafe or restaurant name as printed, or null"),
-  dateText: z.string().nullable().describe("The purchase date exactly as printed on the receipt, digits and separators unchanged (e.g. 11/12/2026), or null if not shown"),
-  date: z.string().nullable().describe("Purchase date as YYYY-MM-DD, or null if not shown"),
   currency: z.string().nullable().describe("Currency code such as EGP, or null"),
   items: z
     .array(
@@ -56,7 +52,6 @@ export async function POST(request: Request) {
     files.map(async (f) => ({ type: "file" as const, mediaType: f.type, data: new Uint8Array(await f.arrayBuffer()) })),
   );
 
-  const today = await getToday();
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   const google = apiKey ? createGoogleGenerativeAI({ apiKey }) : null;
   const models = google ? [...new Set(GEMINI_MODELS)].map((id) => google(id)) : [GATEWAY_MODEL];
@@ -64,10 +59,8 @@ export async function POST(request: Request) {
   let lastError: unknown;
   for (const model of models) {
     try {
-      const output = await read(model, images, today);
-      // The printed date decides: 11/12/2026 may be day/month or month/day, so the most recent real date wins.
-      const date = pickReceiptDate(output.dateText, output.date, today);
-      return Response.json({ reading: { ...output, date } });
+      const output = await read(model, images);
+      return Response.json({ reading: output });
     } catch (error) {
       lastError = error;
       console.error("receipt read failed", typeof model === "string" ? model : model.modelId, describe(error));
@@ -85,7 +78,7 @@ export async function POST(request: Request) {
 
 type Image = { type: "file"; mediaType: string; data: Uint8Array };
 
-async function read(model: Parameters<typeof generateText>[0]["model"], images: Image[], today: string) {
+async function read(model: Parameters<typeof generateText>[0]["model"], images: Image[]) {
   const { output } = await generateText({
     model,
     maxRetries: 1,
@@ -101,8 +94,6 @@ async function read(model: Parameters<typeof generateText>[0]["model"], images: 
               "Several screenshots may show overlapping parts of the same receipt: list each item only once. " +
               "Read every purchased item with its quantity and its line total (quantity × unit price). Keep the quantity out of the item name. Put delivery, service charge, tax/VAT, tips, other fees and receipt-level discounts " +
               "in their own fields, not in items. Use numbers without currency symbols or thousands separators. " +
-              `Today is ${today}; the purchase is on or before today, usually within the last few days. ` +
-              "Copy the printed date into dateText exactly as printed. " +
               "If the text is not a receipt, return an empty items list.",
           },
           ...images,

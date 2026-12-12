@@ -329,7 +329,6 @@ function ReceiptEditor({
       if (!res.ok || !json.reading) throw new Error(json.error ?? "Couldn’t read that receipt. You can add the items by hand.");
       const r = json.reading as {
         vendor: string | null;
-        date: string | null;
         items: { name: string; quantity: number | null; amount: number }[];
         delivery: number | null;
         service: number | null;
@@ -352,8 +351,7 @@ function ReceiptEditor({
         })),
       );
       if (r.vendor && !vendor) setVendor(r.vendor.slice(0, 60));
-      const readDate = r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.date <= today ? r.date : null;
-      if (readDate) setDate(readDate);
+      // The date always comes from the date picker, never from the receipt.
 
       // Charges printed on the receipt are used as printed.
       setCharges((list) => {
@@ -372,12 +370,7 @@ function ReceiptEditor({
         return [...next.filter((c) => !["fee", "discount"].includes(c.kind)), ...extra];
       });
       setReadTotal(r.total ?? null);
-      // Say which date the receipt gave, so a wrong one is caught before saving (it decides the month in Activity).
-      const dateNote =
-        readDate && readDate !== today
-          ? ` Date from the receipt: ${parseISODate(readDate).toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}. Tap the date to change it.`
-          : "";
-      setMessage(`Found ${r.items.length} item${r.items.length === 1 ? "" : "s"}.${dateNote} Check them, then tick who each one is for.`);
+      setMessage(`Found ${r.items.length} item${r.items.length === 1 ? "" : "s"}. Check them, then tick who each one is for.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn’t read that receipt.");
     } finally {
