@@ -9,7 +9,6 @@ export function EntryRow({
   action,
   editable,
   dateLabel,
-  colored,
 }: {
   entry: Entry;
   currency: string;
@@ -17,8 +16,6 @@ export function EntryRow({
   editable?: boolean;
   /** Shown under the name, e.g. "Yesterday", for lists that mix days. */
   dateLabel?: string;
-  /** Expenses in red and income in green, with no + or − sign (Home's Recent card). */
-  colored?: boolean;
 }) {
   const income = entry.kind === "income";
   const name = entry.category?.name ?? (income ? "Income" : "Uncategorised");
@@ -32,16 +29,11 @@ export function EntryRow({
           <p className="truncate text-sm text-muted">{[entry.note, dateLabel].filter(Boolean).join(" · ")}</p>
         )}
       </div>
-      {colored ? (
-        <span className={`shrink-0 font-bold tabular-nums ${income ? "text-mint" : "text-coral"}`}>
-          <span className="sr-only">{income ? "Income " : "Expense "}</span>
-          {formatMoney(entry.amount, currency)}
-        </span>
-      ) : (
-        <span className={`shrink-0 font-bold tabular-nums ${income ? "text-mint" : ""}`}>
-          {income ? formatMoney(entry.amount, currency, { signed: true }) : formatMoney(-entry.amount, currency)}
-        </span>
-      )}
+      {/* Expenses in red, income in green, with no + or − sign. */}
+      <span className={`shrink-0 font-bold tabular-nums ${income ? "text-mint" : "text-coral"}`}>
+        <span className="sr-only">{income ? "Income " : "Expense "}</span>
+        {formatMoney(entry.amount, currency)}
+      </span>
     </>
   );
 

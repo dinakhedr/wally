@@ -160,7 +160,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {recentEntries.length ? (
           <ul className="divide-y divide-line">
             {recentEntries.map((e) => (
-              <EntryRow key={`${e.kind}-${e.id}`} entry={e} currency={currency} editable colored dateLabel={dayLabel(e.date, now)} />
+              <EntryRow key={`${e.kind}-${e.id}`} entry={e} currency={currency} editable dateLabel={dayLabel(e.date, now)} />
             ))}
           </ul>
         ) : (

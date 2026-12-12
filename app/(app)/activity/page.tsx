@@ -207,7 +207,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
             <section key={date} className="mt-6">
               <div className="mb-1 flex justify-between px-1 text-sm font-bold text-muted">
                 <h2>{dayLabel(date, now)}</h2>
-                {t.spent > 0 && <span className="tabular-nums">{formatMoney(-t.spent, currency)}</span>}
+                {t.spent > 0 && <span className="tabular-nums text-coral">{formatMoney(t.spent, currency)}</span>}
               </div>
               <ul className="divide-y divide-line rounded-3xl bg-card px-4 ring-1 ring-line">
                 {list.map((e) => (
