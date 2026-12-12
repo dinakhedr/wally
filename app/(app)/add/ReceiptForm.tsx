@@ -5,6 +5,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { CalendarDays, ChevronDown, ImagePlus, LoaderCircle, Plus, ScanText, Settings2, Trash2, UserPlus, X } from "lucide-react";
 import { addPerson, addVendor, saveReceipt } from "@/app/receipt-actions";
 import { AddTabs } from "@/components/AddTabs";
+import { QUICK_SLOTS, QuickPicker } from "@/components/QuickPicker";
 import { formatMoney, parseISODate, toISODate } from "@/lib/format";
 import {
   DEFAULT_SERVICE_PCT,
@@ -230,6 +231,7 @@ function ReceiptEditor({
   }
 
   // ── Type ──
+  const [showAllTypes, setShowAllTypes] = useState(false);
   function pickType(id: string) {
     setTypeId(id);
     const t = types.find((x) => x.id === id);
@@ -371,33 +373,38 @@ function ReceiptEditor({
 
   return (
     <Shell>
-      {/* Type */}
-      <section className="mt-4 rounded-3xl bg-card p-3 ring-1 ring-line">
-        <div className="flex items-baseline justify-between px-1 pb-2">
-          <span className="text-xs font-bold uppercase tracking-wide text-muted">Receipt type</span>
-          <Link href="/settings/receipts" className="flex items-center gap-1 text-sm font-bold text-sky">
-            <Settings2 size={14} /> Edit
-          </Link>
-        </div>
-        <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
-          {types.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => pickType(t.id)}
-              aria-pressed={t.id === typeId}
-              className={`flex shrink-0 items-center gap-1.5 rounded-2xl px-3 py-2 text-sm font-bold transition active:scale-95 ${
-                t.id === typeId ? "bg-sky-soft ring-2 ring-sky" : "bg-card-2"
-              }`}
-            >
-              <span aria-hidden>{t.emoji}</span> {t.name}
-            </button>
-          ))}
-          {!types.length && <p className="px-1 py-2 text-sm text-muted">No types yet. Tap Edit to add one.</p>}
-        </div>
+      {/* Type: small round icons, 5 across, same as the expense and income categories */}
+      <div className="mt-4">
+        <QuickPicker
+          title="Receipt type"
+          options={types.map((t) => ({ id: t.id, name: t.name, emoji: t.emoji, color: "sky" as const }))}
+          selectedId={typeId}
+          onPick={pickType}
+          onMore={types.length > QUICK_SLOTS ? () => setShowAllTypes((v) => !v) : undefined}
+          action={{ href: "/settings/receipts", label: "Edit", icon: <Settings2 size={14} /> }}
+          accent="sky"
+          empty="No types yet. Tap Edit to add one."
+        />
+        {showAllTypes && (
+          <div className="mt-2 flex flex-wrap gap-1.5 rounded-3xl bg-card p-2 ring-1 ring-line">
+            {types.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => (pickType(t.id), setShowAllTypes(false))}
+                aria-pressed={t.id === typeId}
+                className={`flex items-center gap-1.5 rounded-2xl px-3 py-2 text-sm font-bold ${t.id === typeId ? "bg-sky-soft ring-2 ring-sky" : "bg-card-2"}`}
+              >
+                <span aria-hidden>{t.emoji}</span> {t.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
+      <section className="mt-3 rounded-3xl bg-card p-3 ring-1 ring-line">
         {/* Shop + date */}
-        <div className="mt-3 flex gap-2">
+        <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
             <select
               value={addingVendor ? "__new" : vendor}
