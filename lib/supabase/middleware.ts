@@ -24,7 +24,11 @@ export async function updateSession(request: NextRequest) {
   );
 
   // Verifies (and if needed refreshes) the session without an Auth round trip.
+  const started = performance.now();
   const { data } = await supabase.auth.getClaims();
+  // Test copies only: how long the sign-in check takes on each request (see lib/timing.ts).
+  if (process.env.VERCEL_ENV === "preview")
+    console.log(`[timing] middleware ${request.nextUrl.pathname} auth=${Math.round(performance.now() - started)}ms`);
   const user = data?.claims?.sub ? data.claims : null;
 
   const { pathname } = request.nextUrl;
