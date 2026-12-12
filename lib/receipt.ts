@@ -121,11 +121,41 @@ export function chargeFromPct(kind: "service" | "tax", pct: number, lines: Line[
 }
 
 /** Plain-text summary, for sending to the people you split with. */
-export function summaryText(opts: { vendor: string | null; date: string; currency: string; shares: Share[]; total: number }) {
+/**
+ * The text "Share the split" sends: each person's total, then the items they
+ * had (a shared item shows their part of it), then their part of service,
+ * tax and the other charges, so each person's lines add up to their total.
+ */
+export function summaryText(opts: {
+  vendor: string | null;
+  date: string;
+  currency: string;
+  shares: Share[];
+  total: number;
+  items?: { kind: LineKind; name: string; amount: number; person_ids: string[] }[];
+}) {
   const money = (n: number) => `${opts.currency} ${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const head = `${opts.vendor || "Receipt"} · ${opts.date}`;
-  const rows = opts.shares.filter((s) => s.amount !== 0).map((s) => `${s.name}: ${money(s.amount)}`);
-  return [head, ...rows, `Total: ${money(opts.total)}`].join("\n");
+  const plain = (n: number) => n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const lines = (opts.items ?? []).filter((l) => l.kind === "item");
+  const people = opts.shares.filter((s) => s.amount !== 0);
+  const blocks = people.map((s) => {
+    const head = `${s.name}: ${money(s.amount)}`;
+    if (!lines.length) return head;
+    const rows: string[] = [];
+    let itemsCents = 0;
+    for (const l of lines) {
+      const ids = l.person_ids.filter((id) => opts.shares.some((x) => x.person_id === id));
+      const at = ids.indexOf(s.person_id);
+      if (at < 0) continue;
+      const part = apportion(cents(l.amount), ids.map(() => 1))[at];
+      itemsCents += part;
+      rows.push(`• ${l.name}${ids.length > 1 ? ` (shared by ${ids.length})` : ""}: ${plain(part / 100)}`);
+    }
+    const rest = cents(s.amount) - itemsCents;
+    if (rest !== 0) rows.push(`• Service, tax and other charges: ${plain(rest / 100)}`);
+    return [head, ...rows].join("\n");
+  });
+  return [`${opts.vendor || "Receipt"} · ${opts.date}`, ...blocks, `Total: ${money(opts.total)}`].join(lines.length ? "\n\n" : "\n");
 }
 
 /**

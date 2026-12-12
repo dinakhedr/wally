@@ -72,7 +72,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       </section>
 
       <div className="mt-3">
-        <CopySummary text={summaryText({ vendor: receipt.vendor_name, date: dateText, currency, shares, total })} />
+        <CopySummary text={summaryText({ vendor: receipt.vendor_name, date: dateText, currency, shares, total, items })} />
       </div>
 
       <section className="mt-3 rounded-3xl bg-card px-4 pb-2 pt-3 ring-1 ring-line">
