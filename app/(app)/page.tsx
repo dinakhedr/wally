@@ -4,6 +4,7 @@ import { Card, SectionTitle } from "@/components/Card";
 import { CategoryBubble } from "@/components/CategoryBubble";
 import { EntryRow } from "@/components/EntryRow";
 import { PageHeader } from "@/components/PageHeader";
+import { QuickPicker } from "@/components/QuickPicker";
 import { Toast } from "@/components/Toast";
 import { getCategories, getEntries, getPlanPayments, getProfile, getUpcomingBills, sortByRecent, totals } from "@/lib/data";
 import { dayLabel, dueLabel, formatMoney, monthBounds, toISODate } from "@/lib/format";
@@ -46,7 +47,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const perDay = left != null && left > 0 ? left / daysLeft : 0;
   const usedPct = budget ? (spent / budget) * 100 : 0; // the ring caps at 100%, the label doesn't
 
-  const recent = sortByRecent(categories).slice(0, 6);
+  const recent = sortByRecent(categories).slice(0, 9); // 9 icons plus the All tile
   const firstName = profile.display_name?.split(" ")[0];
 
   return (
@@ -105,27 +106,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         />
       </section>
 
-      {/* Quick add: the 6 most recent categories, full names */}
-      <section className="mt-4 rounded-3xl bg-card p-2 ring-1 ring-line">
-        <div className="flex items-baseline justify-between px-2 pb-1.5 pt-1">
-          <span className="text-xs font-bold uppercase tracking-wide text-muted">Quick add</span>
-          <Link href="/add" className="text-sm font-bold text-violet">
-            All ›
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 gap-x-1.5 gap-y-0.5">
-          {recent.map((c) => (
-            <Link
-              key={c.id}
-              href={`/add?category=${c.id}`}
-              className="flex min-h-12 items-center gap-2.5 rounded-2xl py-1.5 pl-1.5 pr-2.5 text-sm font-bold leading-tight transition active:scale-[.98] active:bg-card-2"
-            >
-              <CategoryBubble emoji={c.emoji} color={c.color} size="sm" />
-              <span className="min-w-0">{c.name}</span>
-            </Link>
-          ))}
-        </div>
-      </section>
+      {/* Quick add: the most recent categories as small round icons, 5 across */}
+      <div className="mt-4">
+        <QuickPicker
+          title="Quick add"
+          options={recent.map((c) => ({ id: c.id, name: c.name, emoji: c.emoji, color: c.color, href: `/add?category=${c.id}` }))}
+          selectedId={null}
+          moreHref="/add"
+          empty="No categories yet."
+        />
+      </div>
 
       {/* Upcoming bills */}
       <Card className="mt-6">
