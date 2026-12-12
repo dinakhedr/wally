@@ -156,7 +156,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
       </form>
       <div className="mt-3 flex flex-wrap gap-2">
         {FILTERS.map((f) => (
-          <Link key={f.value} href={href(params, { type: f.value })} prefetch className="rounded-full">
+          <Link key={f.value} href={href(params, { type: f.value })} className="rounded-full">
             <PendingLabel
               className={`block rounded-full px-4 py-2 text-sm font-semibold ring-1 transition ${filter === f.value ? FILTER_ON[f.value] : "bg-card ring-line"}`}
               pendingClassName={FILTER_ON[f.value]}
