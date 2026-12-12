@@ -31,7 +31,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     getEntries(supabase, { from: month.start, to: month.end }),
     getUpcomingBills(supabase, toISODate(in14), 3),
     getPlanPayments(supabase, month.start, month.end),
-    getEntries(supabase, { recent: true, limit: 5 }),
+    getEntries(supabase, { recent: true, limit: 10 }),
   ]);
 
   const { currency } = profile;
@@ -146,7 +146,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         )}
       </Card>
 
-      {/* Recent: the 5 most recently added entries, any date */}
+      {/* Recent: the 10 most recently added entries, any date */}
       <Card className="mt-4">
         <SectionTitle
           action={
@@ -160,7 +160,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {recentEntries.length ? (
           <ul className="divide-y divide-line">
             {recentEntries.map((e) => (
-              <EntryRow key={`${e.kind}-${e.id}`} entry={e} currency={currency} editable dateLabel={dayLabel(e.date, now)} />
+              <EntryRow key={`${e.kind}-${e.id}`} entry={e} currency={currency} editable colored dateLabel={dayLabel(e.date, now)} />
             ))}
           </ul>
         ) : (
