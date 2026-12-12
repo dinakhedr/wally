@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { deleteReceipt } from "@/app/receipt-actions";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { BackHeader } from "@/components/forms/BackHeader";
@@ -21,8 +21,8 @@ type Item = {
   person_units?: number[] | null;
 };
 
-export default async function ReceiptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
-  const [{ id }, { saved }] = await Promise.all([params, searchParams]);
+export default async function ReceiptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; updated?: string }> }) {
+  const [{ id }, { saved, updated }] = await Promise.all([params, searchParams]);
   const { supabase, user } = await requireUser();
   const [profile, { data: receipt }, { data: itemRows }, { data: peopleRows }] = await Promise.all([
     getProfile(supabase, user.id),
@@ -68,7 +68,14 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <BackHeader href="/receipts" title={receipt.vendor_name || type?.name || "Receipt"} />
+      <BackHeader href="/receipts" title={receipt.vendor_name || type?.name || "Receipt"}>
+        <Link
+          href={`/receipts/${receipt.id}/edit`}
+          className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-sky-soft px-3 py-1.5 text-sm font-bold text-sky"
+        >
+          <Pencil size={14} /> Edit
+        </Link>
+      </BackHeader>
       <p className="-mt-2 mb-4 px-1 text-sm text-muted">
         {type ? `${type.emoji} ${type.name} · ` : ""}
         {dateText}
@@ -164,6 +171,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       </div>
 
       {saved && <Toast message="Receipt saved" />}
+      {updated && <Toast message="Receipt updated" />}
     </>
   );
 }

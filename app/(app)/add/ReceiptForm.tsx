@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState, useTransition } from "react";
-import { CalendarDays, ChevronDown, ImagePlus, LoaderCircle, Minus, Plus, ScanText, Settings2, Trash2, UserPlus, X } from "lucide-react";
-import { addPerson, addVendor, saveReceipt } from "@/app/receipt-actions";
+import { CalendarDays, ChevronDown, ImagePlus, List, LoaderCircle, Minus, Plus, ScanText, Settings2, Trash2, UserPlus, X } from "lucide-react";
+import { addPerson, addVendor, saveReceipt, updateReceipt } from "@/app/receipt-actions";
 import { AddTabs } from "@/components/AddTabs";
 import { QUICK_SLOTS, QuickPicker } from "@/components/QuickPicker";
 import { formatMoney, parseISODate, toISODate } from "@/lib/format";
@@ -53,6 +53,77 @@ const num = (s: string) => {
 };
 const money2 = (n: number) => String(Math.round(n * 100) / 100);
 
+/** A saved receipt, to open the Receipt screen filled in for editing. */
+export type ReceiptInitial = {
+  id: string;
+  typeId: string | null;
+  vendorName: string;
+  date: string;
+  categoryId: string | null;
+  note: string;
+  peopleIds: string[];
+  lines: Line[];
+  /** Your share as saved, to show how an edit changes it. */
+  myShare: number;
+};
+
+/**
+ * Service or tax as a %, when the saved amount is exactly a whole or one-decimal %
+ * of the items (tax: items + service), so it keeps following the items when edited.
+ */
+function pctOf(kind: "service" | "tax", amount: number, lines: Line[]): string | null {
+  const base = kind === "service" ? itemsSubtotal(lines) : chargeFromPct("tax", 100, lines);
+  if (base <= 0) return null;
+  const pct = Math.round((amount / base) * 1000) / 10;
+  return pct > 0 && pct <= 100 && chargeFromPct(kind, pct, lines) === amount ? String(pct) : null;
+}
+
+/** The items and charges of a saved receipt, as the screen holds them. */
+function fromSaved(initial: ReceiptInitial): { items: Item[]; charges: Charge[] } {
+  const items: Item[] = initial.lines
+    .filter((l) => l.kind === "item")
+    .map((l) => ({
+      key: key(),
+      name: l.name,
+      amount: money2(l.amount),
+      qty: l.quantity && l.quantity > 0 ? l.quantity : 1,
+      personIds: l.personIds,
+      units: l.units && l.units.length === l.personIds.length ? Object.fromEntries(l.personIds.map((p, at) => [p, l.units![at]])) : null,
+    }));
+  const itemLines = initial.lines.filter((l) => l.kind === "item");
+  const service = initial.lines.find((l) => l.kind === "service");
+  const charges: Charge[] = [];
+  const blank = (kind: Charge["kind"], name: string, pct = ""): Charge => ({
+    key: key(), kind, name, on: false, mode: pct ? "pct" : "amount", pct, amount: "", personIds: initial.peopleIds,
+  });
+  for (const kind of ["service", "tax", "delivery", "tip"] as const) {
+    const saved = initial.lines.filter((l) => l.kind === kind);
+    const name = LINE_LABEL[kind];
+    if (!saved.length) {
+      charges.push(blank(kind, name, kind === "service" ? String(DEFAULT_SERVICE_PCT) : kind === "tax" ? String(DEFAULT_TAX_PCT) : ""));
+      continue;
+    }
+    saved.forEach((l, at) => {
+      const pct =
+        at === 0 && (kind === "service" || kind === "tax") ? pctOf(kind, l.amount, kind === "tax" && service ? [...itemLines, service] : itemLines) : null;
+      charges.push({
+        key: key(),
+        kind,
+        name: at === 0 ? name : l.name,
+        on: true,
+        mode: pct ? "pct" : "amount",
+        pct: pct ?? "",
+        amount: money2(Math.abs(l.amount)),
+        personIds: l.personIds,
+      });
+    });
+  }
+  for (const l of initial.lines.filter((x) => x.kind === "fee" || x.kind === "discount")) {
+    charges.push({ key: key(), kind: l.kind as "fee" | "discount", name: l.name, on: true, mode: "amount", pct: "", amount: money2(Math.abs(l.amount)), personIds: l.personIds });
+  }
+  return { items, charges };
+}
+
 /** Shrinks a photo to at most 1600px and JPEG, so several fit in one upload. */
 async function shrink(file: File): Promise<Blob> {
   try {
@@ -74,11 +145,14 @@ export function ReceiptForm({
   categories,
   currency,
   today,
+  initial,
 }: {
   setup: ReceiptSetup;
   categories: Category[]; // expense categories, most recent first
   currency: string;
   today: string;
+  /** A saved receipt to edit; without it the screen adds a new one. */
+  initial?: ReceiptInitial;
 }) {
   if (!setup.ready) {
     return (
@@ -92,18 +166,18 @@ export function ReceiptForm({
       </Shell>
     );
   }
-  return <ReceiptEditor setup={setup} categories={categories} currency={currency} today={today} />;
+  return <ReceiptEditor setup={setup} categories={categories} currency={currency} today={today} initial={initial} />;
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, editing }: { children: React.ReactNode; editing?: string }) {
   return (
     <div className="fixed inset-0 z-40 overflow-y-auto bg-bg">
       <div className="pb-safe mx-auto flex min-h-dvh max-w-md flex-col px-4 pt-4">
         <div className="flex items-center justify-between">
-          <Link href="/" aria-label="Close" className="-ml-2 rounded-full p-2 text-muted">
+          <Link href={editing ? `/receipts/${editing}` : "/"} aria-label="Close" className="-ml-2 rounded-full p-2 text-muted">
             <X size={24} />
           </Link>
-          <AddTabs active="receipt" />
+          {editing ? <h1 className="text-lg font-extrabold tracking-tight">Edit receipt</h1> : <AddTabs active="receipt" />}
           <span className="w-10" />
         </div>
         {children}
@@ -117,30 +191,36 @@ function ReceiptEditor({
   categories,
   currency,
   today,
+  initial,
 }: {
   setup: Extract<ReceiptSetup, { ready: true }>;
   categories: Category[];
   currency: string;
   today: string;
+  initial?: ReceiptInitial;
 }) {
-  const types = setup.types.filter((t) => !t.archived);
-  const [people, setPeople] = useState<SplitPerson[]>(setup.people.filter((p) => !p.archived));
+  // When editing, a type or person that has since been hidden still shows, as it's on this receipt.
+  const types = setup.types.filter((t) => !t.archived || t.id === initial?.typeId);
+  const [people, setPeople] = useState<SplitPerson[]>(setup.people.filter((p) => !p.archived || initial?.peopleIds.includes(p.id)));
   const me = people.find((p) => p.is_me) ?? null;
 
-  const [typeId, setTypeId] = useState<string | null>(types[0]?.id ?? null);
+  const [typeId, setTypeId] = useState<string | null>(initial ? initial.typeId : types[0]?.id ?? null);
   const type = types.find((t) => t.id === typeId) ?? null;
-  const [vendor, setVendor] = useState("");
-  const [date, setDate] = useState(today);
-  const [categoryId, setCategoryId] = useState<string | null>(type?.category_id ?? null);
-  const [categoryTouched, setCategoryTouched] = useState(false);
-  const [note, setNote] = useState("");
+  const [vendor, setVendor] = useState(initial?.vendorName ?? "");
+  const [date, setDate] = useState(initial?.date ?? today);
+  const [categoryId, setCategoryId] = useState<string | null>(initial ? initial.categoryId ?? type?.category_id ?? null : type?.category_id ?? null);
+  const [categoryTouched, setCategoryTouched] = useState(!!initial);
+  const [note, setNote] = useState(initial?.note ?? "");
 
-  // Everyone on your list is on the receipt to start with.
-  const [onReceipt, setOnReceipt] = useState<string[]>(people.map((p) => p.id));
+  // Everyone on your list is on a new receipt to start with; an edited one keeps its people.
+  const [onReceipt, setOnReceipt] = useState<string[]>(() =>
+    initial ? people.filter((p) => initial.peopleIds.includes(p.id)).map((p) => p.id) : people.map((p) => p.id),
+  );
   const everyone = onReceipt;
+  const [start] = useState(() => (initial ? fromSaved(initial) : null));
 
-  const [items, setItems] = useState<Item[]>([]);
-  const [charges, setCharges] = useState<Charge[]>(() => [
+  const [items, setItems] = useState<Item[]>(start?.items ?? []);
+  const [charges, setCharges] = useState<Charge[]>(() => start?.charges ?? [
     { key: key(), kind: "service", name: "Service", on: true, mode: "pct", pct: String(DEFAULT_SERVICE_PCT), amount: "", personIds: everyone },
     { key: key(), kind: "tax", name: "Tax", on: true, mode: "pct", pct: String(DEFAULT_TAX_PCT), amount: "", personIds: everyone },
     { key: key(), kind: "delivery", name: "Delivery", on: false, mode: "amount", pct: "", amount: "", personIds: everyone },
@@ -387,7 +467,8 @@ function ReceiptEditor({
     if (unitsOff.length) return setError(`Units for ${unitsOff[0].name || "an item"} don’t add up to its quantity.`);
     if (myShare > 0 && !categoryId) return setError("Pick a category for your share.");
     startSaving(async () => {
-      const res = await saveReceipt({ typeId, vendorName: vendor, date, categoryId, note, peopleIds: onReceipt, lines });
+      const payload = { typeId, vendorName: vendor, date, categoryId, note, peopleIds: onReceipt, lines };
+      const res = initial ? await updateReceipt(initial.id, payload) : await saveReceipt(payload);
       if (res?.error) setError(res.error);
     });
   }
@@ -481,7 +562,7 @@ function ReceiptEditor({
   };
 
   return (
-    <Shell>
+    <Shell editing={initial?.id}>
       {/* Type: small round icons, 5 across, same as the expense and income categories */}
       <div className="mt-4">
         <QuickPicker
@@ -824,6 +905,17 @@ function ReceiptEditor({
           </p>
         )}
 
+        {initial && Math.abs(myShare - initial.myShare) >= 0.005 && (
+          <p className="mt-2 flex items-start gap-1.5 text-xs font-semibold text-sky">
+            <List size={14} className="mt-px shrink-0" />
+            {myShare <= 0
+              ? "Your share will be removed from Activity."
+              : initial.myShare <= 0
+                ? `Your share of ${formatMoney(myShare, currency)} will be added to Activity.`
+                : `Your share in Activity will change from ${formatMoney(initial.myShare, currency)} to ${formatMoney(myShare, currency)}.`}
+          </p>
+        )}
+
         {me && myShare > 0 && (
           <label className="mt-4 block">
             <span className="text-sm font-semibold">Save my share as</span>
@@ -859,8 +951,13 @@ function ReceiptEditor({
         disabled={saving || reading}
         className="mb-4 mt-3 w-full rounded-2xl bg-sky py-4 text-lg font-bold text-white shadow-lg shadow-sky/30 transition active:scale-[.98] disabled:opacity-60"
       >
-        {saving ? "Saving…" : "Save receipt"}
+        {saving ? "Saving…" : initial ? "Save changes" : "Save receipt"}
       </button>
+      {initial && (
+        <Link href={`/receipts/${initial.id}`} className="-mt-2 mb-4 block py-3 text-center text-sm font-bold text-muted">
+          Cancel
+        </Link>
+      )}
     </Shell>
   );
 }

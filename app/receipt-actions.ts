@@ -164,9 +164,23 @@ export type ReceiptPayload = {
   lines: Line[];
 };
 
-/** Saves a split receipt; your own share becomes one expense. Everything is recomputed here. */
-export async function saveReceipt(payload: ReceiptPayload): Promise<FormState> {
-  const { supabase } = await requireUser();
+type Supabase = Awaited<ReturnType<typeof requireUser>>["supabase"];
+
+type Prepared = {
+  lines: Line[];
+  shares: ReturnType<typeof splitReceipt>["shares"];
+  total: number;
+  date: string;
+  vendorName: string;
+  note: string | null;
+  typeId: string | null;
+  categoryId: string | null;
+  myShare: number;
+  label: string;
+};
+
+/** Checks a receipt from the screen and recomputes its split. Used for new and edited receipts. */
+async function prepareReceipt(supabase: Supabase, payload: ReceiptPayload): Promise<{ error: string } | Prepared> {
   if (!payload || !Array.isArray(payload.lines) || !Array.isArray(payload.peopleIds)) return { error: "Something went wrong. Please try again." };
 
   const date = String(payload.date ?? "");
@@ -222,52 +236,67 @@ export async function saveReceipt(payload: ReceiptPayload): Promise<FormState> {
   const myShare = me ? shares.find((s) => s.person_id === me.id)?.amount ?? 0 : 0;
   if (myShare > 0 && !categoryId) return { error: "Pick a category for your share." };
 
-  // Shop: reuse by name, or add it.
-  let vendorId: string | null = null;
-  if (vendorName) {
-    const { data: found } = await supabase.from("receipt_vendors").select("id, type_id").ilike("name", escapeLike(vendorName)).maybeSingle();
-    if (found) {
-      vendorId = found.id;
-      await supabase
-        .from("receipt_vendors")
-        .update({ last_used_at: new Date().toISOString(), ...(found.type_id ? {} : { type_id: typeId }) })
-        .eq("id", found.id);
-    } else {
-      const { data: added } = await supabase
-        .from("receipt_vendors")
-        .insert({ name: vendorName, type_id: typeId, last_used_at: new Date().toISOString() })
-        .select("id")
-        .single();
-      vendorId = added?.id ?? null;
-    }
+  const others = shares.filter((s) => s.person_id !== me?.id && s.amount !== 0).map((s) => s.name);
+  const label = `${vendorName || "Receipt"} · my share${others.length ? ` (split with ${others.join(", ")})` : ""}`.slice(0, 200);
+
+  return { lines, shares, total, date, vendorName, note, typeId, categoryId, myShare, label };
+}
+
+/** Finds the shop by name, or adds it, and marks it as just used. */
+async function vendorFor(supabase: Supabase, vendorName: string, typeId: string | null): Promise<string | null> {
+  if (!vendorName) return null;
+  const { data: found } = await supabase.from("receipt_vendors").select("id, type_id").ilike("name", escapeLike(vendorName)).maybeSingle();
+  if (found) {
+    await supabase
+      .from("receipt_vendors")
+      .update({ last_used_at: new Date().toISOString(), ...(found.type_id ? {} : { type_id: typeId }) })
+      .eq("id", found.id);
+    return found.id;
   }
+  const { data: added } = await supabase
+    .from("receipt_vendors")
+    .insert({ name: vendorName, type_id: typeId, last_used_at: new Date().toISOString() })
+    .select("id")
+    .single();
+  return added?.id ?? null;
+}
+
+/** Writes a receipt's lines. Before migration 006 the quantity columns don't exist, so it saves without them. */
+async function insertLines(supabase: Supabase, receiptId: string, lines: Line[]) {
+  const rows = lines.map((l, i) => ({ receipt_id: receiptId, position: i, kind: l.kind, name: l.name, amount: l.amount, person_ids: l.personIds }));
+  let { error } = await supabase
+    .from("receipt_items")
+    .insert(rows.map((r, i) => ({ ...r, quantity: lines[i].quantity ?? null, person_units: lines[i].units ?? null })));
+  if (error && /quantity|person_units/.test(error.message ?? "")) {
+    ({ error } = await supabase.from("receipt_items").insert(rows));
+  }
+  return error;
+}
+
+/** Saves a split receipt; your own share becomes one expense. Everything is recomputed here. */
+export async function saveReceipt(payload: ReceiptPayload): Promise<FormState> {
+  const { supabase } = await requireUser();
+  const r = await prepareReceipt(supabase, payload);
+  if ("error" in r) return r;
+
+  const vendorId = await vendorFor(supabase, r.vendorName, r.typeId);
 
   const { data: receipt, error } = await supabase
     .from("receipts")
-    .insert({ type_id: typeId, vendor_id: vendorId, vendor_name: vendorName || null, purchased_on: date, total, shares, note })
+    .insert({ type_id: r.typeId, vendor_id: vendorId, vendor_name: r.vendorName || null, purchased_on: r.date, total: r.total, shares: r.shares, note: r.note })
     .select("id")
     .single();
   if (error || !receipt) return { error: "Couldn’t save. Please try again." };
 
-  const rows = lines.map((l, i) => ({ receipt_id: receipt.id, position: i, kind: l.kind, name: l.name, amount: l.amount, person_ids: l.personIds }));
-  let { error: itemsError } = await supabase
-    .from("receipt_items")
-    .insert(rows.map((r, i) => ({ ...r, quantity: lines[i].quantity ?? null, person_units: lines[i].units ?? null })));
-  // Before migration 006 the quantity columns don't exist: save without them (the split itself is already in receipts.shares).
-  if (itemsError && /quantity|person_units/.test(itemsError.message ?? "")) {
-    ({ error: itemsError } = await supabase.from("receipt_items").insert(rows));
-  }
-  if (itemsError) {
+  if (await insertLines(supabase, receipt.id, r.lines)) {
     await supabase.from("receipts").delete().eq("id", receipt.id);
     return { error: "Couldn’t save. Please try again." };
   }
 
-  if (myShare > 0) {
-    const others = shares.filter((s) => s.person_id !== me!.id && s.amount !== 0).map((s) => s.name);
-    const label = `${vendorName || "Receipt"} · my share${others.length ? ` (split with ${others.join(", ")})` : ""}`;
+  if (r.myShare > 0) {
     const { data: expense, error: expenseError } = await supabase
       .from("expenses")
-      .insert({ amount: myShare, category_id: categoryId, note: label.slice(0, 200), spent_on: date })
+      .insert({ amount: r.myShare, category_id: r.categoryId, note: r.label, spent_on: r.date })
       .select("id")
       .single();
     if (expenseError || !expense) {
@@ -279,6 +308,71 @@ export async function saveReceipt(payload: ReceiptPayload): Promise<FormState> {
 
   revalidatePath("/", "layout");
   redirect(`/receipts/${receipt.id}?saved=1`);
+}
+
+/**
+ * Saves changes to a receipt. Its lines are replaced, and the expense that holds
+ * your share is kept in step: updated, added if you're now on it, or removed if
+ * your share is now zero.
+ */
+export async function updateReceipt(id: string, payload: ReceiptPayload): Promise<FormState> {
+  const { supabase } = await requireUser();
+  const receiptId = String(id ?? "");
+  const { data: old } = await supabase
+    .from("receipts")
+    .select("id, type_id, vendor_id, vendor_name, purchased_on, total, shares, note, expense_id")
+    .eq("id", receiptId)
+    .maybeSingle();
+  if (!old) return { error: "This receipt was deleted." };
+
+  const r = await prepareReceipt(supabase, payload);
+  if ("error" in r) return r;
+
+  const vendorId = await vendorFor(supabase, r.vendorName, r.typeId);
+  const { data: oldLines } = await supabase.from("receipt_items").select("*").eq("receipt_id", receiptId).order("position");
+
+  const { error } = await supabase
+    .from("receipts")
+    .update({ type_id: r.typeId, vendor_id: vendorId, vendor_name: r.vendorName || null, purchased_on: r.date, total: r.total, shares: r.shares, note: r.note })
+    .eq("id", receiptId);
+  if (error) return { error: "Couldn’t save the changes. Please try again." };
+
+  const restore = async () => {
+    const { type_id, vendor_id, vendor_name, purchased_on, total, shares, note } = old;
+    await supabase.from("receipts").update({ type_id, vendor_id, vendor_name, purchased_on, total, shares, note }).eq("id", receiptId);
+    await supabase.from("receipt_items").delete().eq("receipt_id", receiptId);
+    if (oldLines?.length) await supabase.from("receipt_items").insert(oldLines);
+  };
+
+  await supabase.from("receipt_items").delete().eq("receipt_id", receiptId);
+  if (await insertLines(supabase, receiptId, r.lines)) {
+    await restore();
+    return { error: "Couldn’t save the changes. Please try again." };
+  }
+
+  // Your share: the same expense, kept in step with the receipt.
+  const share = { amount: r.myShare, category_id: r.categoryId, note: r.label, spent_on: r.date };
+  let expenseId: string | null = old.expense_id;
+  if (r.myShare > 0) {
+    const { data: updated } = expenseId
+      ? await supabase.from("expenses").update(share).eq("id", expenseId).select("id")
+      : { data: [] as { id: string }[] };
+    if (!updated?.length) {
+      const { data: added } = await supabase.from("expenses").insert(share).select("id").single();
+      expenseId = added?.id ?? null;
+      if (!expenseId) {
+        await restore();
+        return { error: "Couldn’t update your share. Please try again." };
+      }
+    }
+  } else if (expenseId) {
+    await supabase.from("expenses").delete().eq("id", expenseId);
+    expenseId = null;
+  }
+  if (expenseId !== old.expense_id) await supabase.from("receipts").update({ expense_id: expenseId }).eq("id", receiptId);
+
+  revalidatePath("/", "layout");
+  redirect(`/receipts/${receiptId}?updated=1`);
 }
 
 /** Deletes a receipt and the expense that holds your share of it. */
