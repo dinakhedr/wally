@@ -99,6 +99,26 @@ export async function deleteReceiptType(form: FormData) {
 
 // ─── Shops ───────────────────────────────────────────────────────────────────
 
+export type AddVendorResult = { vendor?: { id: string; name: string; type_id: string | null }; error?: string };
+
+/** Adds a vendor from the Receipt screen's vendor dropdown. Reuses one with the same name. */
+export async function addVendor(rawName: string, typeId: string | null): Promise<AddVendorResult> {
+  const { supabase } = await requireUser();
+  const name = String(rawName ?? "").trim().slice(0, 60);
+  if (!name) return { error: "Type a vendor name." };
+
+  const { data: existing } = await supabase.from("receipt_vendors").select("id, name, type_id").ilike("name", escapeLike(name)).maybeSingle();
+  if (existing) return { vendor: existing };
+  const { data, error } = await supabase
+    .from("receipt_vendors")
+    .insert({ name, type_id: typeId || null })
+    .select("id, name, type_id")
+    .single();
+  if (error || !data) return { error: "Couldn’t add the vendor. Please try again." };
+  revalidatePath("/settings/receipts");
+  return { vendor: data };
+}
+
 export async function saveVendor(_prev: FormState, form: FormData): Promise<FormState> {
   const { supabase } = await requireUser();
   const id = String(form.get("id") ?? "");

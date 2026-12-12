@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState, useTransition } from "react";
-import { CalendarDays, ImagePlus, LoaderCircle, Plus, ScanText, Settings2, Trash2, UserPlus, X } from "lucide-react";
-import { addPerson, saveReceipt } from "@/app/receipt-actions";
+import { CalendarDays, ChevronDown, ImagePlus, LoaderCircle, Plus, ScanText, Settings2, Trash2, UserPlus, X } from "lucide-react";
+import { addPerson, addVendor, saveReceipt } from "@/app/receipt-actions";
 import { AddTabs } from "@/components/AddTabs";
 import { formatMoney, parseISODate, toISODate } from "@/lib/format";
 import {
@@ -17,7 +17,7 @@ import {
   type Line,
   type LineKind,
 } from "@/lib/receipt";
-import type { ReceiptSetup, SplitPerson } from "@/lib/receipts-data";
+import type { ReceiptSetup, SplitPerson, Vendor } from "@/lib/receipts-data";
 import type { Category } from "@/lib/types";
 
 type Item = { key: number; name: string; amount: string; personIds: string[] };
@@ -144,6 +144,10 @@ function ReceiptEditor({
   const [saving, startSaving] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
 
+  const [vendors, setVendors] = useState<Vendor[]>(setup.vendors);
+  const [newVendor, setNewVendor] = useState("");
+  const [addingVendor, setAddingVendor] = useState(false);
+  const [vendorBusy, setVendorBusy] = useState(false);
   const [newPerson, setNewPerson] = useState("");
   const [addingPerson, setAddingPerson] = useState(false);
   const [personBusy, setPersonBusy] = useState(false);
@@ -199,6 +203,30 @@ function ReceiptEditor({
     setNewPerson("");
     setAddingPerson(false);
     setError(null);
+  }
+
+  async function submitVendor() {
+    const name = newVendor.trim();
+    if (!name) return;
+    setVendorBusy(true);
+    const res = await addVendor(name, typeId);
+    setVendorBusy(false);
+    if (!res.vendor) return setError(res.error ?? "Couldn’t add the vendor.");
+    const v = { ...res.vendor, last_used_at: null };
+    setVendors((list) => (list.some((x) => x.id === v.id) ? list : [...list, v]));
+    setVendor(v.name);
+    setNewVendor("");
+    setAddingVendor(false);
+    setError(null);
+  }
+
+  function pickVendor(value: string) {
+    if (value === "__new") {
+      setAddingVendor(true);
+      return;
+    }
+    setAddingVendor(false);
+    setVendor(value);
   }
 
   // ── Type ──
@@ -320,7 +348,7 @@ function ReceiptEditor({
   })();
   const dateText =
     date === today ? "Today" : date === yesterday ? "Yesterday" : parseISODate(date).toLocaleDateString("en", { day: "numeric", month: "short" });
-  const vendorOptions = [...setup.vendors].sort((a, b) => Number(b.type_id === typeId) - Number(a.type_id === typeId));
+  const vendorOptions = [...vendors].sort((a, b) => Number(b.type_id === typeId) - Number(a.type_id === typeId));
   const totalOff = readTotal != null && Math.abs(readTotal - split.total) >= 0.5;
 
   const chip = (selected: boolean, personId: string) =>
@@ -370,25 +398,49 @@ function ReceiptEditor({
 
         {/* Shop + date */}
         <div className="mt-3 flex gap-2">
-          <input
-            value={vendor}
-            onChange={(e) => setVendor(e.target.value)}
-            list="receipt-vendors"
-            maxLength={60}
-            placeholder="Shop or vendor (e.g. Carrefour)"
-            aria-label="Shop or vendor"
-            className="min-w-0 flex-1 rounded-2xl bg-card-2 px-4 py-2.5 outline-none placeholder:text-muted focus:ring-2 focus:ring-sky"
-          />
-          <datalist id="receipt-vendors">
-            {vendorOptions.map((v) => (
-              <option key={v.id} value={v.name} />
-            ))}
-          </datalist>
+          <div className="relative min-w-0 flex-1">
+            <select
+              value={addingVendor ? "__new" : vendor}
+              onChange={(e) => pickVendor(e.target.value)}
+              aria-label="Shop or vendor"
+              className={`w-full appearance-none truncate rounded-2xl bg-card-2 py-2.5 pl-4 pr-9 outline-none focus:ring-2 focus:ring-sky ${vendor || addingVendor ? "" : "text-muted"}`}
+            >
+              <option value="">Choose a vendor</option>
+              {vendorOptions.map((v) => (
+                <option key={v.id} value={v.name}>
+                  {v.name}
+                </option>
+              ))}
+              {vendor && !vendorOptions.some((v) => v.name === vendor) && <option value={vendor}>{vendor}</option>}
+              <option value="__new">+ Add a new vendor</option>
+            </select>
+            <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
+          </div>
           <label className="relative flex shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl bg-card-2 px-3 text-xs font-bold">
             <CalendarDays size={14} /> {dateText}
             <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="absolute inset-0 opacity-0" aria-label="Date" />
           </label>
         </div>
+        {addingVendor && (
+          <div className="mt-2 flex gap-2">
+            <input
+              autoFocus
+              value={newVendor}
+              maxLength={60}
+              onChange={(e) => setNewVendor(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), submitVendor())}
+              placeholder="Vendor name, e.g. Carrefour"
+              aria-label="New vendor name"
+              className="min-w-0 flex-1 rounded-2xl bg-card-2 px-4 py-2.5 outline-none placeholder:text-muted focus:ring-2 focus:ring-sky"
+            />
+            <button type="button" onClick={submitVendor} disabled={vendorBusy} className="rounded-2xl bg-sky px-4 text-sm font-bold text-white disabled:opacity-60">
+              {vendorBusy ? "Adding…" : "Add"}
+            </button>
+            <button type="button" onClick={() => (setAddingVendor(false), setNewVendor(""))} aria-label="Cancel" className="px-1 text-muted">
+              <X size={18} />
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Screenshots */}
