@@ -154,7 +154,7 @@ function ReceiptEditor({
   const [personBusy, setPersonBusy] = useState(false);
 
   const shown = people.filter((p) => onReceipt.includes(p.id));
-  const colorOf = personColors(setup.people.map((p) => p.id));
+  const colorOf = personColors(people);
   const defaultItemPeople = () => (me && onReceipt.includes(me.id) ? [me.id] : onReceipt.slice(0, 1));
 
   // ── Derived lines and the split ──

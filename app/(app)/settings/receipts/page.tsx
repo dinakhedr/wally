@@ -5,7 +5,7 @@ import { BackHeader } from "@/components/forms/BackHeader";
 import { PendingButton } from "@/components/PendingButton";
 import { Segmented } from "@/components/Segmented";
 import { getCategories } from "@/lib/data";
-import { personColors } from "@/lib/receipt";
+import { PERSON_COLORS, PERSON_COLOR_KEYS, personColors } from "@/lib/receipt";
 import { getReceiptSetup } from "@/lib/receipts-data";
 import { requireUser } from "@/lib/supabase/server";
 import { NameForm } from "./NameForm";
@@ -116,7 +116,8 @@ export default async function ReceiptSettingsPage({ searchParams }: { searchPara
 
   const shown = setup.people.filter((p) => !p.archived);
   const hidden = setup.people.filter((p) => p.archived);
-  const colorOf = personColors(setup.people.map((p) => p.id));
+  const colorOf = personColors(setup.people);
+  const autoKey = (id: string) => PERSON_COLOR_KEYS.find((k) => PERSON_COLORS[k] === colorOf(id)) ?? null;
   const row = (p: (typeof setup.people)[number]) => (
     <li key={p.id} className={`flex flex-wrap items-center gap-1 py-2 ${p.archived ? "opacity-60" : ""}`}>
       <span aria-hidden className={`mr-1 h-3 w-3 shrink-0 rounded-full ${colorOf(p.id).dot}`} />
@@ -124,7 +125,7 @@ export default async function ReceiptSettingsPage({ searchParams }: { searchPara
         {p.name}
         {p.is_me && <span className="ml-2 rounded-full bg-sky-soft px-2 py-0.5 text-[11px] font-bold text-sky">You</span>}
       </span>
-      <NameForm action={savePerson} id={p.id} name={p.name} placeholder="Name" />
+      <NameForm action={savePerson} id={p.id} name={p.name} placeholder="Name" color={setup.people.find((x) => x.id === p.id)?.color ?? null} autoColor={autoKey(p.id)} />
       {!p.is_me && (
         <form action={setPersonArchived}>
           <input type="hidden" name="id" value={p.id} />
@@ -140,7 +141,7 @@ export default async function ReceiptSettingsPage({ searchParams }: { searchPara
     <>
       {header}
       <div className="mt-4">
-        <NameForm action={savePerson} placeholder="Name, e.g. Rana" addLabel="Add a person" />
+        <NameForm action={savePerson} placeholder="Name, e.g. Rana" addLabel="Add a person" color={null} autoColor={null} />
       </div>
       <p className="mt-3 px-1 text-xs text-muted">People you split receipts with. “You” can be renamed but always stays.</p>
       <ul className="mt-2 divide-y divide-line rounded-3xl bg-card px-4 ring-1 ring-line">{shown.map(row)}</ul>

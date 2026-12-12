@@ -5,7 +5,7 @@ type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 
 export type ReceiptType = { id: string; name: string; emoji: string; category_id: string | null; sort_order: number; archived: boolean };
 export type Vendor = { id: string; name: string; type_id: string | null; last_used_at: string | null };
-export type SplitPerson = { id: string; name: string; is_me: boolean; sort_order: number; archived: boolean };
+export type SplitPerson = { id: string; name: string; is_me: boolean; sort_order: number; archived: boolean; color?: string | null };
 
 export type ReceiptSetup =
   | { ready: false }
@@ -31,7 +31,7 @@ export async function getReceiptSetup(supabase: SupabaseClient, categories: Cate
     Promise.all([
       supabase.from("receipt_types").select("id, name, emoji, category_id, sort_order, archived").order("sort_order").order("name"),
       supabase.from("receipt_vendors").select("id, name, type_id, last_used_at").order("last_used_at", { ascending: false, nullsFirst: false }).order("name"),
-      supabase.from("people").select("id, name, is_me, sort_order, archived").order("is_me", { ascending: false }).order("sort_order").order("name"),
+      supabase.from("people").select("*").order("is_me", { ascending: false }).order("sort_order").order("name"),
     ]);
 
   let [types, vendors, people] = await load();

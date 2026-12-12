@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { Pencil, Plus } from "lucide-react";
 import type { FormState } from "@/app/receipt-actions";
+import { PERSON_COLORS, PERSON_COLOR_KEYS } from "@/lib/receipt";
 
 /** Add or rename a shop or a person, in place. */
 export function NameForm({
@@ -13,6 +14,8 @@ export function NameForm({
   addLabel,
   types,
   typeId,
+  color,
+  autoColor,
 }: {
   action: (prev: FormState, form: FormData) => Promise<FormState>;
   id?: string;
@@ -21,9 +24,14 @@ export function NameForm({
   addLabel?: string;
   types?: { id: string; name: string; emoji: string }[];
   typeId?: string | null;
+  /** People only: the colour they picked (null for automatic). Pass to show the colour choice. */
+  color?: string | null;
+  /** The automatic colour they have now, shown as picked when they have none of their own. */
+  autoColor?: string | null;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, null);
   const [open, setOpen] = useState(false);
+  const [pickedColor, setPickedColor] = useState<string>(color ?? autoColor ?? "");
 
   if (!open) {
     return id ? (
@@ -58,6 +66,25 @@ export function NameForm({
           {pending ? "Saving…" : "Save"}
         </button>
       </div>
+      {color !== undefined && (
+        <fieldset>
+          <legend className="px-1 pb-1.5 text-xs font-bold uppercase tracking-wide text-muted">Colour</legend>
+          <input type="hidden" name="color" value={pickedColor} />
+          <div className="flex flex-wrap gap-2 px-1">
+            {PERSON_COLOR_KEYS.map((k) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setPickedColor(k)}
+                aria-label={PERSON_COLORS[k].label}
+                aria-pressed={pickedColor === k}
+                title={PERSON_COLORS[k].label}
+                className={`h-8 w-8 rounded-full ${PERSON_COLORS[k].dot} ${pickedColor === k ? "ring-2 ring-ink ring-offset-2 ring-offset-card" : ""}`}
+              />
+            ))}
+          </div>
+        </fieldset>
+      )}
       {types && (
         <select
           name="type_id"

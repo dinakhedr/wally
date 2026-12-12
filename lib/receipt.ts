@@ -163,21 +163,38 @@ export function summaryText(opts: {
  * (you first), so the same person keeps the same colour everywhere.
  * Class names are written out in full so Tailwind keeps them.
  */
-const PERSON_COLORS = [
-  { solid: "bg-sky text-white", dot: "bg-sky", text: "text-sky" },
-  { solid: "bg-coral text-white", dot: "bg-coral", text: "text-coral" },
-  { solid: "bg-mint text-white", dot: "bg-mint", text: "text-mint-ink" },
-  { solid: "bg-violet text-white", dot: "bg-violet", text: "text-violet" },
-  { solid: "bg-sun text-ink", dot: "bg-sun", text: "text-sun" },
-] as const;
+// Literal class names so Tailwind picks them up. The first five are the automatic cycle.
+export const PERSON_COLORS = {
+  sky: { label: "Blue", solid: "bg-sky text-white", dot: "bg-sky", text: "text-sky" },
+  coral: { label: "Coral", solid: "bg-coral text-white", dot: "bg-coral", text: "text-coral" },
+  mint: { label: "Green", solid: "bg-mint text-white", dot: "bg-mint", text: "text-mint-ink" },
+  violet: { label: "Purple", solid: "bg-violet text-white", dot: "bg-violet", text: "text-violet" },
+  sun: { label: "Yellow", solid: "bg-sun text-ink", dot: "bg-sun", text: "text-sun" },
+  pink: { label: "Pink", solid: "bg-pink-500 text-white", dot: "bg-pink-500", text: "text-pink-500" },
+  orange: { label: "Orange", solid: "bg-orange-500 text-white", dot: "bg-orange-500", text: "text-orange-500" },
+  teal: { label: "Teal", solid: "bg-teal-500 text-white", dot: "bg-teal-500", text: "text-teal-600" },
+  indigo: { label: "Indigo", solid: "bg-indigo-500 text-white", dot: "bg-indigo-500", text: "text-indigo-500" },
+  slate: { label: "Grey", solid: "bg-slate-500 text-white", dot: "bg-slate-500", text: "text-slate-500" },
+} as const;
 
-export type PersonColor = (typeof PERSON_COLORS)[number];
+export type PersonColorKey = keyof typeof PERSON_COLORS;
+export type PersonColor = (typeof PERSON_COLORS)[PersonColorKey];
+export const PERSON_COLOR_KEYS = Object.keys(PERSON_COLORS) as PersonColorKey[];
+const CYCLE: PersonColorKey[] = ["sky", "coral", "mint", "violet", "sun"];
 
-/** Colour lookup for people, given their ids in list order. Unknown ids continue the cycle. */
-export function personColors(orderedIds: string[]): (id: string) => PersonColor {
-  const index = new Map(orderedIds.map((id, i) => [id, i]));
+export const isPersonColor = (v: unknown): v is PersonColorKey => typeof v === "string" && v in PERSON_COLORS;
+
+/**
+ * Colour lookup for people, given them in list order. A colour the person picked in
+ * Settings wins; otherwise they get the next one in the cycle. Unknown ids continue the cycle.
+ */
+export function personColors(people: { id: string; color?: string | null }[]): (id: string) => PersonColor {
+  const picked = new Map(people.filter((p) => isPersonColor(p.color)).map((p) => [p.id, p.color as PersonColorKey]));
+  const index = new Map(people.map((p, i) => [p.id, i]));
   return (id: string) => {
+    const own = picked.get(id);
+    if (own) return PERSON_COLORS[own];
     if (!index.has(id)) index.set(id, index.size);
-    return PERSON_COLORS[index.get(id)! % PERSON_COLORS.length];
+    return PERSON_COLORS[CYCLE[index.get(id)! % CYCLE.length]];
   };
 }

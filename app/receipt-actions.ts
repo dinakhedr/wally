@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/supabase/server";
-import { CHARGE_KINDS, splitReceipt, type Line, type LineKind } from "@/lib/receipt";
+import { CHARGE_KINDS, isPersonColor, splitReceipt, type Line, type LineKind } from "@/lib/receipt";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const KINDS: LineKind[] = ["item", ...CHARGE_KINDS];
@@ -39,10 +39,17 @@ export async function savePerson(_prev: FormState, form: FormData): Promise<Form
   if (!name) return { error: "Type a name." };
   const { data: clash } = await supabase.from("people").select("id").ilike("name", escapeLike(name));
   if ((clash ?? []).some((p) => p.id !== id)) return { error: `${name} is already on your list.` };
-  const { error } = id
-    ? await supabase.from("people").update({ name }).eq("id", id)
-    : await supabase.from("people").insert({ name, sort_order: 100 });
-  if (error) return { error: "Couldn’t save. Please try again." };
+  const { data: saved, error } = id
+    ? await supabase.from("people").update({ name }).eq("id", id).select("id").single()
+    : await supabase.from("people").insert({ name, sort_order: 100 }).select("id").single();
+  if (error || !saved) return { error: "Couldn’t save. Please try again." };
+  // Colour is saved on its own, so names still save if the colour script (005) hasn't been run.
+  if (form.has("color")) {
+    const raw = String(form.get("color") ?? "");
+    const color = isPersonColor(raw) ? raw : null;
+    const { error: colorError } = await supabase.from("people").update({ color }).eq("id", saved.id);
+    if (colorError) return { error: "The name is saved. To save colours, run the 005_person_color script in Supabase." };
+  }
   revalidatePath("/", "layout");
   redirect("/settings/receipts?tab=people");
 }

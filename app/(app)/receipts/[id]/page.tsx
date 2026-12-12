@@ -23,14 +23,14 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       .eq("id", id)
       .maybeSingle(),
     supabase.from("receipt_items").select("id, kind, name, amount, person_ids").eq("receipt_id", id).order("position"),
-    supabase.from("people").select("id").order("is_me", { ascending: false }).order("sort_order").order("name"),
+    supabase.from("people").select("*").order("is_me", { ascending: false }).order("sort_order").order("name"),
   ]);
   if (!receipt) notFound();
 
   const currency = profile.currency;
   const total = Number(receipt.total);
   const shares = ((receipt.shares ?? []) as { person_id: string; name: string; amount: number }[]).map((s) => ({ ...s, amount: Number(s.amount) }));
-  const colorOf = personColors(((peopleRows ?? []) as { id: string }[]).map((p) => p.id));
+  const colorOf = personColors((peopleRows ?? []) as { id: string; color?: string | null }[]);
   const nameOf = new Map(shares.map((s) => [s.person_id, s.name]));
   const items = ((itemRows ?? []) as Item[]).map((i) => ({ ...i, amount: Number(i.amount) }));
   const lineItems = items.filter((i) => i.kind === "item");
