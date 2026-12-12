@@ -12,6 +12,7 @@ import {
   LINE_LABEL,
   chargeFromPct,
   itemsSubtotal,
+  personColors,
   splitReceipt,
   type Line,
   type LineKind,
@@ -148,6 +149,7 @@ function ReceiptEditor({
   const [personBusy, setPersonBusy] = useState(false);
 
   const shown = people.filter((p) => onReceipt.includes(p.id));
+  const colorOf = personColors(setup.people.map((p) => p.id));
   const defaultItemPeople = () => (me && onReceipt.includes(me.id) ? [me.id] : onReceipt.slice(0, 1));
 
   // ── Derived lines and the split ──
@@ -321,13 +323,18 @@ function ReceiptEditor({
   const vendorOptions = [...setup.vendors].sort((a, b) => Number(b.type_id === typeId) - Number(a.type_id === typeId));
   const totalOff = readTotal != null && Math.abs(readTotal - split.total) >= 0.5;
 
-  const chip = (selected: boolean) =>
-    `rounded-full px-3 py-1.5 text-xs font-bold transition active:scale-95 ${selected ? "bg-sky text-white" : "bg-card-2 text-muted"}`;
+  const chip = (selected: boolean, personId: string) =>
+    `flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition active:scale-95 ${
+      selected ? colorOf(personId).solid : "bg-card-2 text-muted"
+    }`;
+  const Dot = ({ id, on }: { id: string; on: boolean }) =>
+    on ? null : <span aria-hidden className={`h-2 w-2 rounded-full ${colorOf(id).dot}`} />;
 
   const PeopleChips = ({ ids, onToggle }: { ids: string[]; onToggle: (id: string) => void }) => (
     <div className="flex flex-wrap gap-1.5">
       {shown.map((p) => (
-        <button key={p.id} type="button" onClick={() => onToggle(p.id)} aria-pressed={ids.includes(p.id)} className={chip(ids.includes(p.id))}>
+        <button key={p.id} type="button" onClick={() => onToggle(p.id)} aria-pressed={ids.includes(p.id)} className={chip(ids.includes(p.id), p.id)}>
+          <Dot id={p.id} on={ids.includes(p.id)} />
           {p.name}
         </button>
       ))}
@@ -433,7 +440,8 @@ function ReceiptEditor({
         <div className="px-1 pb-2 text-xs font-bold uppercase tracking-wide text-muted">Who’s on this receipt</div>
         <div className="flex flex-wrap items-center gap-1.5">
           {people.map((p) => (
-            <button key={p.id} type="button" onClick={() => toggleOnReceipt(p.id)} aria-pressed={onReceipt.includes(p.id)} className={chip(onReceipt.includes(p.id))}>
+            <button key={p.id} type="button" onClick={() => toggleOnReceipt(p.id)} aria-pressed={onReceipt.includes(p.id)} className={chip(onReceipt.includes(p.id), p.id)}>
+              <Dot id={p.id} on={onReceipt.includes(p.id)} />
               {p.name}
             </button>
           ))}
@@ -603,8 +611,11 @@ function ReceiptEditor({
         </div>
         <ul className="mt-2 space-y-1.5">
           {split.shares.map((s) => (
-            <li key={s.person_id} className="flex items-baseline justify-between text-sm">
-              <span className="font-semibold">{s.name}</span>
+            <li key={s.person_id} className="flex items-center justify-between text-sm">
+              <span className="flex items-center gap-2 font-semibold">
+                <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${colorOf(s.person_id).dot}`} />
+                {s.name}
+              </span>
               <span className="font-bold tabular-nums">{formatMoney(s.amount, currency)}</span>
             </li>
           ))}

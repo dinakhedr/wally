@@ -115,14 +115,14 @@ export async function saveVendor(_prev: FormState, form: FormData): Promise<Form
     : await supabase.from("receipt_vendors").insert(row);
   if (error) return { error: "Couldn’t save. Please try again." };
   revalidatePath("/", "layout");
-  redirect("/settings/receipts?tab=shops");
+  redirect("/settings/receipts?tab=vendors");
 }
 
 export async function deleteVendor(form: FormData) {
   const { supabase } = await requireUser();
   await supabase.from("receipt_vendors").delete().eq("id", String(form.get("id") ?? ""));
   revalidatePath("/", "layout");
-  redirect("/settings/receipts?tab=shops");
+  redirect("/settings/receipts?tab=vendors");
 }
 
 // ─── Receipts ────────────────────────────────────────────────────────────────

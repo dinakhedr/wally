@@ -5,13 +5,14 @@ import { BackHeader } from "@/components/forms/BackHeader";
 import { PendingButton } from "@/components/PendingButton";
 import { Segmented } from "@/components/Segmented";
 import { getCategories } from "@/lib/data";
+import { personColors } from "@/lib/receipt";
 import { getReceiptSetup } from "@/lib/receipts-data";
 import { requireUser } from "@/lib/supabase/server";
 import { NameForm } from "./NameForm";
 
 export default async function ReceiptSettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab: t } = await searchParams;
-  const tab = t === "shops" || t === "people" ? t : "types";
+  const tab = t === "vendors" || t === "shops" ? "vendors" : t === "people" ? "people" : "types";
   const { supabase } = await requireUser();
   const categories = await getCategories(supabase);
   const setup = await getReceiptSetup(supabase, categories);
@@ -23,8 +24,8 @@ export default async function ReceiptSettingsPage({ searchParams }: { searchPara
         active={tab}
         tabs={[
           { key: "types", label: "Types", href: "/settings/receipts" },
-          { key: "shops", label: "Shops", href: "/settings/receipts?tab=shops" },
           { key: "people", label: "People", href: "/settings/receipts?tab=people" },
+          { key: "vendors", label: "Vendors", href: "/settings/receipts?tab=vendors" },
         ]}
       />
     </>
@@ -78,16 +79,16 @@ export default async function ReceiptSettingsPage({ searchParams }: { searchPara
     );
   }
 
-  if (tab === "shops") {
+  if (tab === "vendors") {
     const types = setup.types.filter((ty) => !ty.archived);
     return (
       <>
         {header}
         <div className="mt-4">
-          <NameForm action={saveVendor} placeholder="Shop name, e.g. Carrefour" addLabel="Add a shop" types={types} />
+          <NameForm action={saveVendor} placeholder="Vendor name, e.g. Carrefour" addLabel="Add a vendor" types={types} />
         </div>
         {setup.vendors.length === 0 ? (
-          <p className="mt-3 px-1 text-sm text-muted">Shops you type on a receipt are saved here, so you can pick them next time.</p>
+          <p className="mt-3 px-1 text-sm text-muted">Supermarkets, cafes and shops you add here, or type on a receipt, show up as choices on your next receipt.</p>
         ) : (
           <ul className="mt-3 divide-y divide-line rounded-3xl bg-card px-4 ring-1 ring-line">
             {[...setup.vendors]
@@ -98,7 +99,7 @@ export default async function ReceiptSettingsPage({ searchParams }: { searchPara
                     <span className="block truncate font-semibold">{v.name}</span>
                     {v.type_id && <span className="block truncate text-xs text-muted">{typeName.get(v.type_id)}</span>}
                   </span>
-                  <NameForm action={saveVendor} id={v.id} name={v.name} placeholder="Shop name" types={types} typeId={v.type_id} />
+                  <NameForm action={saveVendor} id={v.id} name={v.name} placeholder="Vendor name" types={types} typeId={v.type_id} />
                   <form action={deleteVendor}>
                     <input type="hidden" name="id" value={v.id} />
                     <PendingButton aria-label={`Delete ${v.name}`} className="rounded-full p-2 text-muted">
@@ -115,8 +116,10 @@ export default async function ReceiptSettingsPage({ searchParams }: { searchPara
 
   const shown = setup.people.filter((p) => !p.archived);
   const hidden = setup.people.filter((p) => p.archived);
+  const colorOf = personColors(setup.people.map((p) => p.id));
   const row = (p: (typeof setup.people)[number]) => (
     <li key={p.id} className={`flex flex-wrap items-center gap-1 py-2 ${p.archived ? "opacity-60" : ""}`}>
+      <span aria-hidden className={`mr-1 h-3 w-3 shrink-0 rounded-full ${colorOf(p.id).dot}`} />
       <span className="min-w-0 flex-1 truncate font-semibold">
         {p.name}
         {p.is_me && <span className="ml-2 rounded-full bg-sky-soft px-2 py-0.5 text-[11px] font-bold text-sky">You</span>}

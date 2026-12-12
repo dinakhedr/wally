@@ -54,7 +54,7 @@ The third tab on Add, in blue (sky):
   delivery, Shopping, Pharmacy), editable in Settings → Receipts like
   categories. Each type has a name and the expense category your share is
   filed under (Food delivery files under Groceries).
-- **Shop / vendor** field that remembers shops you've used.
+- **Shop / vendor** field that offers the vendors you've saved or used.
 - **Screenshots**: upload one or more (up to 6). Wally reads the items,
   delivery, service, tax, tip, fees, discount and total with an AI model
   through the Vercel AI Gateway (`app/api/receipts/read`). Screenshots are
@@ -114,7 +114,7 @@ Tabs: **Overview · Spending · Months** (“Insights revamp” row on the desig
     "Add as new". Existing Wally categories are never modified.
   - Re-importing never duplicates rows.
 - Categories & budgets ✅ — add, edit (emoji, colour, budget), hide, delete
-- Receipts — receipt types, shops and people for Receipt split; list of saved receipts
+- Receipts — three tabs for Receipt split: Types (name + category for your share), People (each with their own colour) and Vendors (supermarkets, cafes and shops to reuse); list of saved receipts
 - Danger zone ✅ — delete all data, delete account (type DELETE to confirm)
 
 ### Totals

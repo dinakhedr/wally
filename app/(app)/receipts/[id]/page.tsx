@@ -6,7 +6,7 @@ import { BackHeader } from "@/components/forms/BackHeader";
 import { Toast } from "@/components/Toast";
 import { getProfile } from "@/lib/data";
 import { formatMoney, parseISODate } from "@/lib/format";
-import { LINE_LABEL, summaryText, type LineKind } from "@/lib/receipt";
+import { LINE_LABEL, personColors, summaryText, type LineKind } from "@/lib/receipt";
 import { requireUser } from "@/lib/supabase/server";
 import { CopySummary } from "./CopySummary";
 
@@ -15,7 +15,7 @@ type Item = { id: string; kind: LineKind; name: string; amount: number; person_i
 export default async function ReceiptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
   const [{ id }, { saved }] = await Promise.all([params, searchParams]);
   const { supabase, user } = await requireUser();
-  const [profile, { data: receipt }, { data: itemRows }] = await Promise.all([
+  const [profile, { data: receipt }, { data: itemRows }, { data: peopleRows }] = await Promise.all([
     getProfile(supabase, user.id),
     supabase
       .from("receipts")
@@ -23,12 +23,14 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       .eq("id", id)
       .maybeSingle(),
     supabase.from("receipt_items").select("id, kind, name, amount, person_ids").eq("receipt_id", id).order("position"),
+    supabase.from("people").select("id").order("is_me", { ascending: false }).order("sort_order").order("name"),
   ]);
   if (!receipt) notFound();
 
   const currency = profile.currency;
   const total = Number(receipt.total);
   const shares = ((receipt.shares ?? []) as { person_id: string; name: string; amount: number }[]).map((s) => ({ ...s, amount: Number(s.amount) }));
+  const colorOf = personColors(((peopleRows ?? []) as { id: string }[]).map((p) => p.id));
   const nameOf = new Map(shares.map((s) => [s.person_id, s.name]));
   const items = ((itemRows ?? []) as Item[]).map((i) => ({ ...i, amount: Number(i.amount) }));
   const lineItems = items.filter((i) => i.kind === "item");
@@ -57,8 +59,11 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
         </div>
         <ul className="mt-2 space-y-1.5">
           {shares.map((s) => (
-            <li key={s.person_id} className="flex items-baseline justify-between text-sm">
-              <span className="font-semibold">{s.name}</span>
+            <li key={s.person_id} className="flex items-center justify-between text-sm">
+              <span className="flex items-center gap-2 font-semibold">
+                <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${colorOf(s.person_id).dot}`} />
+                {s.name}
+              </span>
               <span className="font-bold tabular-nums">{formatMoney(s.amount, currency)}</span>
             </li>
           ))}

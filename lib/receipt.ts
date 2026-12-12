@@ -127,3 +127,27 @@ export function summaryText(opts: { vendor: string | null; date: string; currenc
   const rows = opts.shares.filter((s) => s.amount !== 0).map((s) => `${s.name}: ${money(s.amount)}`);
   return [head, ...rows, `Total: ${money(opts.total)}`].join("\n");
 }
+
+/**
+ * Each person gets their own colour, by their place in your people list
+ * (you first), so the same person keeps the same colour everywhere.
+ * Class names are written out in full so Tailwind keeps them.
+ */
+const PERSON_COLORS = [
+  { solid: "bg-sky text-white", dot: "bg-sky", text: "text-sky" },
+  { solid: "bg-coral text-white", dot: "bg-coral", text: "text-coral" },
+  { solid: "bg-mint text-white", dot: "bg-mint", text: "text-mint-ink" },
+  { solid: "bg-violet text-white", dot: "bg-violet", text: "text-violet" },
+  { solid: "bg-sun text-ink", dot: "bg-sun", text: "text-sun" },
+] as const;
+
+export type PersonColor = (typeof PERSON_COLORS)[number];
+
+/** Colour lookup for people, given their ids in list order. Unknown ids continue the cycle. */
+export function personColors(orderedIds: string[]): (id: string) => PersonColor {
+  const index = new Map(orderedIds.map((id, i) => [id, i]));
+  return (id: string) => {
+    if (!index.has(id)) index.set(id, index.size);
+    return PERSON_COLORS[index.get(id)! % PERSON_COLORS.length];
+  };
+}
