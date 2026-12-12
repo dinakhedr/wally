@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { updateEntry, type AddState } from "@/app/actions";
 import { Field, inputClass } from "@/components/forms/Field";
 import type { Category, Kind } from "@/lib/types";
@@ -9,6 +10,17 @@ type EditableEntry = { id: string; kind: Kind; amount: number; category_id: stri
 
 export function EditEntryForm({ entry, categories, currency }: { entry: EditableEntry; categories: Category[]; currency: string }) {
   const [state, action, pending] = useActionState<AddState, FormData>(updateEntry, null);
+  const router = useRouter();
+  const saved = !!state?.saved;
+
+  // Once saved, go back to Activity. If the app has not moved after a few
+  // seconds, load Activity directly so the screen is never left waiting.
+  useEffect(() => {
+    if (!saved) return;
+    router.replace("/activity");
+    const t = setTimeout(() => window.location.assign("/activity"), 4000);
+    return () => clearTimeout(t);
+  }, [saved, router]);
   return (
     <form action={action} className="space-y-4 rounded-3xl bg-card p-5 ring-1 ring-line">
       <input type="hidden" name="id" value={entry.id} />
@@ -34,8 +46,8 @@ export function EditEntryForm({ entry, categories, currency }: { entry: Editable
         <input name="note" maxLength={200} defaultValue={entry.note ?? ""} placeholder="Optional" className={inputClass} />
       </Field>
       {state?.error && <p className="text-sm font-semibold text-coral">{state.error}</p>}
-      <button disabled={pending} className="w-full rounded-2xl bg-violet py-4 font-bold text-white disabled:opacity-60">
-        {pending ? "Saving…" : "Save changes"}
+      <button disabled={pending || saved} className="w-full rounded-2xl bg-violet py-4 font-bold text-white disabled:opacity-60">
+        {saved ? "Saved" : pending ? "Saving…" : "Save changes"}
       </button>
     </form>
   );

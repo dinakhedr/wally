@@ -8,7 +8,7 @@ import type { ImportPayload } from "@/lib/import";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export type AddState = { error?: string } | null;
+export type AddState = { error?: string; saved?: boolean } | null;
 
 export async function addEntry(_prev: AddState, form: FormData): Promise<AddState> {
   const { supabase } = await requireUser();
@@ -159,5 +159,6 @@ export async function updateEntry(_prev: AddState, form: FormData): Promise<AddS
   if (error) return { error: "Couldn’t save. Please try again." };
 
   revalidatePath("/", "layout");
-  redirect("/activity");
+  // The form moves to Activity itself, so the button never waits on a server redirect.
+  return { saved: true };
 }
