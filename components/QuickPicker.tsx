@@ -79,7 +79,7 @@ export function QuickPicker({
             >
               {o.emoji}
             </span>
-            <span className="w-full truncate text-center text-[11px] font-semibold leading-tight">{o.name}</span>
+            <span className="w-full truncate text-center text-[10px] font-semibold leading-tight">{o.name}</span>
           </button>
         ))}
         {onMore && (
@@ -91,7 +91,7 @@ export function QuickPicker({
             <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-full bg-card-2">
               <LayoutGrid size={18} />
             </span>
-            <span className="w-full truncate text-center text-[11px] font-semibold leading-tight">{moreLabel}</span>
+            <span className="w-full truncate text-center text-[10px] font-semibold leading-tight">{moreLabel}</span>
           </button>
         )}
       </div>
