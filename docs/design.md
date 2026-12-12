@@ -50,10 +50,10 @@ Layout A (see `docs/mockups/add-layouts.html`), full screen, no scrolling:
 
 ### Receipt split (new)
 The third tab on Add, in blue (sky):
-- **Receipt type** chips (starter list: Grocery, Cafe & Restaurant, Food
-  delivery, Shopping, Pharmacy), editable in Settings → Receipts like
+- **Receipt type** chips (starter list: Grocery, Cafe & Restaurant,
+  Shopping, Pharmacy), editable in Settings → Receipts like
   categories. Each type has a name and the expense category your share is
-  filed under (Food delivery files under Groceries).
+  filed under.
 - **Shop / vendor** field that offers the vendors you've saved or used.
 - **Screenshots**: upload one or more (up to 6). Wally reads the items,
   delivery, service, tax, tip, fees, discount and total with an AI model

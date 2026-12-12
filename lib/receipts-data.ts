@@ -15,7 +15,6 @@ export type ReceiptSetup =
 const STARTER_TYPES: { name: string; emoji: string; category: string }[] = [
   { name: "Grocery", emoji: "🛒", category: "Groceries" },
   { name: "Cafe & Restaurant", emoji: "☕", category: "Cafe & Restaurants" },
-  { name: "Food delivery", emoji: "🛵", category: "Groceries" },
   { name: "Shopping", emoji: "🛍️", category: "Shopping" },
   { name: "Pharmacy", emoji: "💊", category: "Health" },
 ];
