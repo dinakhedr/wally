@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PendingLabel } from "@/components/LinkPending";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { DeleteButton } from "@/components/DeleteButton";
 import { EntryRow } from "@/components/EntryRow";
@@ -19,6 +20,14 @@ const FILTERS = [
   { value: "income", label: "Income" },
   { value: "receipts", label: "Receipts" },
 ] as const;
+
+/** The chosen filter's colour: Expenses red, Income green, Receipts blue. */
+const FILTER_ON: Record<(typeof FILTERS)[number]["value"], string> = {
+  all: "bg-violet text-white ring-violet",
+  expense: "bg-coral text-white ring-coral",
+  income: "bg-mint text-white ring-mint",
+  receipts: "bg-sky text-white ring-sky",
+};
 
 function href(params: Params, patch: Partial<Params>) {
   const next = { ...params, ...patch };
@@ -147,18 +156,13 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
       </form>
       <div className="mt-3 flex flex-wrap gap-2">
         {FILTERS.map((f) => (
-          <Link
-            key={f.value}
-            href={href(params, { type: f.value })}
-            className={`rounded-full px-4 py-2 text-sm font-semibold ring-1 ${
-              filter === f.value
-                ? f.value === "receipts"
-                  ? "bg-sky text-white ring-sky"
-                  : "bg-violet text-white ring-violet"
-                : "bg-card ring-line"
-            }`}
-          >
-            {f.label}
+          <Link key={f.value} href={href(params, { type: f.value })} prefetch className="rounded-full">
+            <PendingLabel
+              className={`block rounded-full px-4 py-2 text-sm font-semibold ring-1 transition ${filter === f.value ? FILTER_ON[f.value] : "bg-card ring-line"}`}
+              pendingClassName={FILTER_ON[f.value]}
+            >
+              {f.label}
+            </PendingLabel>
           </Link>
         ))}
       </div>
