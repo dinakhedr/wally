@@ -27,7 +27,6 @@ export default async function PlanMonthPage({
     installments ? getInstallments(supabase) : Promise.resolve([]),
   ]);
   const { currency } = profile;
-  const self = `/plans/month/${month}${installments ? "?type=installments" : ""}`;
   const back = installments ? "/plans?tab=installments" : "/plans";
   const title = `${monthLabel(month, { year: true })} ${installments ? "installments" : "bills"}`;
 
@@ -42,7 +41,7 @@ export default async function PlanMonthPage({
         {lines.length ? (
           <ul className="mt-4 divide-y divide-line rounded-3xl bg-card px-4 ring-1 ring-line">
             {lines.map((l) => (
-              <InstallmentLineRow key={`${l.plan.id}-${l.seq}`} line={l} currency={currency} today={today} back={self} />
+              <InstallmentLineRow key={`${l.plan.id}-${l.seq}`} line={l} currency={currency} today={today} />
             ))}
           </ul>
         ) : (
@@ -61,7 +60,7 @@ export default async function PlanMonthPage({
       {lines.length ? (
         <ul className="mt-4 divide-y divide-line rounded-3xl bg-card px-4 ring-1 ring-line">
           {lines.map((l) => (
-            <BillLineRow key={`${l.kind}-${l.bill.id}-${l.date}`} line={l} currency={currency} today={today} back={self} />
+            <BillLineRow key={`${l.kind}-${l.bill.id}-${l.date}`} line={l} currency={currency} today={today} />
           ))}
         </ul>
       ) : (

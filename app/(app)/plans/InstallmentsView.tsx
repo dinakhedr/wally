@@ -3,7 +3,7 @@ import { ChevronRight, Plus, Undo2 } from "lucide-react";
 import { payInstallment, undoInstallmentPayment } from "@/app/plans-actions";
 import { Card } from "@/components/Card";
 import { MonthList } from "@/components/plans/MonthList";
-import { PayButton } from "@/components/plans/PayButton";
+import { PayForm } from "@/components/plans/PayForm";
 import { formatMoney, monthName, parseISODate } from "@/lib/format";
 import { installmentStatus, monthLabel, monthOf, type InstallmentRow, type InstallmentStatus } from "@/lib/plans";
 import { installmentSchedule } from "@/lib/schedule";
@@ -147,11 +147,7 @@ function PlanCard({ plan, currency, payable, today }: { plan: InstallmentStatus;
             </form>
           )}
           {payable && (
-            <form action={payInstallment}>
-              <input type="hidden" name="id" value={plan.id} />
-              <input type="hidden" name="seq" value={plan.nextSeq ?? ""} />
-              <PayButton label={`Pay ${monthName(plan.nextDue!)}`} />
-            </form>
+            <PayForm action={payInstallment} fields={{ id: plan.id, seq: plan.nextSeq ?? "" }} label={`Pay ${monthName(plan.nextDue!)}`} />
           )}
         </div>
       </div>

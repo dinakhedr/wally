@@ -21,6 +21,15 @@ function done(path: string): never {
   redirect(path);
 }
 
+/**
+ * For Pay and Undo: refresh every screen's figures but stay on the current
+ * screen. A redirect here would make the phone load a whole new screen (the
+ * pause, then the jump back to the top of Plans).
+ */
+function refresh() {
+  revalidatePath("/", "layout");
+}
+
 // ─── Bills ───────────────────────────────────────────────────────────────────
 
 export async function saveBill(_prev: FormState, form: FormData): Promise<FormState> {
@@ -71,25 +80,27 @@ export async function settleBill(form: FormData) {
   const id = String(form.get("id") ?? "");
   const dueOn = String(form.get("due_on") ?? "");
   const status = form.get("status") === "skipped" ? "skipped" : "paid";
-  const back = String(form.get("back") ?? "/plans");
   const [{ data: bill }, today] = await Promise.all([
     supabase.from("recurring").select("amount, frequency, next_due").eq("id", id).single(),
     getToday(),
   ]);
-  if (!bill || !ISO_DATE.test(dueOn) || bill.next_due !== dueOn || dueOn > today) done(back);
+  if (!bill || !ISO_DATE.test(dueOn) || bill.next_due !== dueOn || dueOn > today) return refresh();
 
-  await supabase
-    .from("recurring_payments")
-    .upsert(
-      { recurring_id: id, due_on: bill.next_due, amount: status === "paid" ? bill.amount : 0, status },
-      { onConflict: "recurring_id,due_on", ignoreDuplicates: true },
-    );
-  await supabase
-    .from("recurring")
-    .update({ next_due: nextOccurrence(bill.next_due, bill.frequency as Frequency) })
-    .eq("id", id)
-    .eq("next_due", dueOn); // only if nothing else moved it meanwhile
-  done(back);
+  // Both writes depend only on the bill read above, so they go together.
+  await Promise.all([
+    supabase
+      .from("recurring_payments")
+      .upsert(
+        { recurring_id: id, due_on: bill.next_due, amount: status === "paid" ? bill.amount : 0, status },
+        { onConflict: "recurring_id,due_on", ignoreDuplicates: true },
+      ),
+    supabase
+      .from("recurring")
+      .update({ next_due: nextOccurrence(bill.next_due, bill.frequency as Frequency) })
+      .eq("id", id)
+      .eq("next_due", dueOn), // only if nothing else moved it meanwhile
+  ]);
+  refresh();
 }
 
 /** Undo the most recent payment of a bill: deletes it and moves next_due back. */
@@ -98,10 +109,12 @@ export async function undoBillPayment(form: FormData) {
   const paymentId = String(form.get("payment_id") ?? "");
   const { data: payment } = await supabase.from("recurring_payments").select("recurring_id, due_on").eq("id", paymentId).single();
   if (payment) {
-    await supabase.from("recurring_payments").delete().eq("id", paymentId);
-    await supabase.from("recurring").update({ next_due: payment.due_on }).eq("id", payment.recurring_id);
+    await Promise.all([
+      supabase.from("recurring_payments").delete().eq("id", paymentId),
+      supabase.from("recurring").update({ next_due: payment.due_on }).eq("id", payment.recurring_id),
+    ]);
   }
-  done(String(form.get("back") ?? "/plans"));
+  refresh();
 }
 
 // ─── Installments ────────────────────────────────────────────────────────────
@@ -189,7 +202,7 @@ export async function payInstallment(form: FormData) {
       await supabase.from("installment_payments").insert({ installment_id: id, seq, due_on: due, amount: plan.monthly_amount });
     }
   }
-  done(String(form.get("back") ?? "/plans?tab=installments"));
+  refresh();
 }
 
 /** Removes the latest paid month of an installment. */
@@ -204,5 +217,5 @@ export async function undoInstallmentPayment(form: FormData) {
     .limit(1)
     .maybeSingle();
   if (last) await supabase.from("installment_payments").delete().eq("id", last.id);
-  done(String(form.get("back") ?? "/plans?tab=installments"));
+  refresh();
 }

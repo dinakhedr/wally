@@ -5,13 +5,13 @@ import { CategoryBubble } from "@/components/CategoryBubble";
 import { dueLabel, formatMoney, parseISODate } from "@/lib/format";
 import { FREQUENCY_LABEL } from "@/lib/plans";
 import type { BillLine } from "@/lib/schedule";
-import { PayButton } from "./PayButton";
+import { PayForm } from "./PayForm";
 import { StatusPill } from "./StatusPill";
 import { PendingButton } from "@/components/PendingButton";
 
 const shortDate = (iso: string) => parseISODate(iso).toLocaleDateString("en", { day: "numeric", month: "short" });
 
-export function BillLineRow({ line, currency, today, back }: { line: BillLine; currency: string; today: string; back: string }) {
+export function BillLineRow({ line, currency, today }: { line: BillLine; currency: string; today: string }) {
   const { bill } = line;
   const overdue = line.kind === "due" && line.date < today;
   const soon = line.kind === "due" && line.date === bill.next_due && !line.payable;
@@ -36,17 +36,11 @@ export function BillLineRow({ line, currency, today, back }: { line: BillLine; c
         {formatMoney(line.kind === "paid" ? line.amount : bill.amount, currency)}
       </span>
       {line.kind === "due" && line.payable && (
-        <form action={settleBill}>
-          <input type="hidden" name="id" value={bill.id} />
-          <input type="hidden" name="due_on" value={line.date} />
-          <input type="hidden" name="back" value={back} />
-          <PayButton ariaLabel={`Mark ${bill.name} paid`} />
-        </form>
+        <PayForm action={settleBill} fields={{ id: bill.id, due_on: line.date }} ariaLabel={`Mark ${bill.name} paid`} />
       )}
       {line.kind === "paid" && line.undoable && (
         <form action={undoBillPayment}>
           <input type="hidden" name="payment_id" value={line.paymentId} />
-          <input type="hidden" name="back" value={back} />
           <PendingButton iconOnly aria-label={`Undo ${bill.name} payment`} className="rounded-full p-1.5 text-muted">
             <Undo2 size={16} />
           </PendingButton>

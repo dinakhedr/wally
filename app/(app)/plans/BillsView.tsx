@@ -51,7 +51,7 @@ export function BillsView({ bills, today, currency }: { bills: Bill[]; today: st
           </p>
           <ul className="mt-1 divide-y divide-line">
             {current.map((l) => (
-              <BillLineRow key={`${l.kind}-${l.bill.id}-${l.date}`} line={l} currency={currency} today={today} back="/plans" />
+              <BillLineRow key={`${l.kind}-${l.bill.id}-${l.date}`} line={l} currency={currency} today={today} />
             ))}
           </ul>
         </Card>

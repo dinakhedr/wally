@@ -131,13 +131,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {bills.length ? (
           <ul className="divide-y divide-line">
             {bills.map((b) => (
-              <li key={b.id} className="flex items-center gap-3 py-3">
-                <CategoryBubble emoji={b.category?.emoji ?? "🔁"} color={b.category?.color ?? "sky"} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{b.name}</p>
-                  <p className="text-sm text-sky">{dueLabel(b.next_due)}</p>
-                </div>
-                <span className="font-bold tabular-nums">{formatMoney(b.amount, currency)}</span>
+              <li key={b.id}>
+                <Link href={`/plans/bills/${b.id}`} className="flex items-center gap-3 py-3">
+                  <CategoryBubble emoji={b.category?.emoji ?? "🔁"} color={b.category?.color ?? "sky"} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{b.name}</p>
+                    <p className="text-sm text-sky">{dueLabel(b.next_due)}</p>
+                  </div>
+                  <span className="font-bold tabular-nums">{formatMoney(b.amount, currency)}</span>
+                </Link>
               </li>
             ))}
           </ul>
