@@ -118,7 +118,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </div>
 
       {/* Upcoming bills */}
-      <Card className="mt-6">
+      <Card className="mt-6 !px-4 !py-3">
         <SectionTitle
           action={
             <Link href="/plans" className="text-sm font-semibold text-violet">
@@ -132,11 +132,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <ul className="divide-y divide-line">
             {bills.map((b) => (
               <li key={b.id}>
-                <Link href="/plans" className="flex items-center gap-3 py-3">
+                <Link href="/plans" className="flex items-center gap-3 py-2">
                   <CategoryBubble emoji={b.category?.emoji ?? "🔁"} color={b.category?.color ?? "sky"} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{b.name}</p>
-                    <p className="text-sm text-sky">{dueLabel(b.next_due)}</p>
+                    <p className="text-xs text-sky">{dueLabel(b.next_due)}</p>
                   </div>
                   <span className="font-bold tabular-nums">{formatMoney(b.amount, currency)}</span>
                 </Link>
@@ -149,7 +149,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </Card>
 
       {/* Recent: the 10 most recently added entries, any date */}
-      <Card className="mt-4">
+      <Card className="mt-4 !px-4 !py-3">
         <SectionTitle
           action={
             <Link href="/activity" className="text-sm font-semibold text-violet">
@@ -162,7 +162,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {recentEntries.length ? (
           <ul className="divide-y divide-line">
             {recentEntries.map((e) => (
-              <EntryRow key={`${e.kind}-${e.id}`} entry={e} currency={currency} editable dateLabel={dayLabel(e.date, now)} />
+              <EntryRow key={`${e.kind}-${e.id}`} entry={e} currency={currency} editable compact dateLabel={dayLabel(e.date, now)} />
             ))}
           </ul>
         ) : (
