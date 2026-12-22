@@ -63,7 +63,7 @@ export type InstallmentLine = {
   date: string;
   amount: number;
   paid: boolean;
-  /** The next unpaid month whose date has come — the one "Pay" applies to. */
+  /** The next unpaid month, the one "Pay" applies to (it can be paid early). */
   payable: boolean;
 };
 
@@ -80,7 +80,7 @@ export function installmentSchedule(rows: InstallmentRow[], today: string, ahead
     for (const u of plan.unpaid) {
       const month = monthOf(u.due) < thisMonth ? thisMonth : monthOf(u.due);
       if (month > lastFuture) break;
-      push(month, { plan, seq: u.seq, date: u.due, amount: plan.monthly_amount, paid: false, payable: u.seq === plan.nextSeq && u.due <= today });
+      push(month, { plan, seq: u.seq, date: u.due, amount: plan.monthly_amount, paid: false, payable: u.seq === plan.nextSeq });
     }
   }
   for (const lines of byMonth.values())

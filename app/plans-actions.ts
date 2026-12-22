@@ -186,18 +186,19 @@ export async function payInstallment(form: FormData) {
   const { supabase } = await requireUser();
   const id = String(form.get("id") ?? "");
   const seq = Math.round(Number(form.get("seq")));
-  const [{ data: plan }, today] = await Promise.all([
-    supabase
-      .from("installments")
-      .select("monthly_amount, months_total, first_due, payments:installment_payments(seq)")
-      .eq("id", id)
-      .single(),
-    getToday(),
-  ]);
+  const { data: plan } = await supabase
+    .from("installments")
+    .select("monthly_amount, months_total, first_due, payments:installment_payments(seq)")
+    .eq("id", id)
+    .single();
   if (plan && seq >= 1 && seq <= plan.months_total) {
     const paid = new Set((plan.payments ?? []).map((p: { seq: number }) => p.seq));
     const due = addMonths(plan.first_due, seq - 1);
-    if (!paid.has(seq) && due <= today) {
+    // Only the earliest unpaid month can be paid (early is fine), so a
+    // repeated or double-tapped request can never pay a later month.
+    let next = 1;
+    while (paid.has(next)) next++;
+    if (seq === next) {
       // (installment_id, seq) is unique, so a duplicate request inserts nothing.
       await supabase.from("installment_payments").insert({ installment_id: id, seq, due_on: due, amount: plan.monthly_amount });
     }

@@ -67,7 +67,7 @@ export function InstallmentsView({ rows, today, currency }: { rows: InstallmentR
       {!all.length && <p className="py-8 text-center text-muted">No installments yet. Add a phone, car or loan you pay monthly.</p>}
 
       {active.map((i) => (
-        <PlanCard key={i.id} plan={i} currency={currency} payable={!!i.nextDue && i.nextDue <= today} today={today} />
+        <PlanCard key={i.id} plan={i} currency={currency} payable={!!i.nextDue} today={today} />
       ))}
 
       {monthRows.length > 0 && <MonthList title="Months" rows={monthRows} />}
@@ -135,7 +135,7 @@ function PlanCard({ plan, currency, payable, today }: { plan: InstallmentStatus;
       <div className="mt-1.5 flex min-h-7 items-center justify-between gap-2 text-xs text-muted">
         <span className="truncate">
           Ends {monthYear(plan.lastDue)}
-          {plan.nextDue && !payable ? ` · Next ${shortDate(plan.nextDue)}` : ""}
+          {plan.nextDue && plan.nextDue > today ? ` · Next ${shortDate(plan.nextDue)}` : ""}
         </span>
         <div className="flex shrink-0 items-center gap-1">
           {plan.paidCount > 0 && (
