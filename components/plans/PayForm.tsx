@@ -13,11 +13,14 @@ export function PayForm({
   fields,
   label = "Pay",
   ariaLabel,
+  early = false,
 }: {
   action: (form: FormData) => Promise<void>;
   fields: Record<string, string | number>;
   label?: string;
   ariaLabel?: string;
+  /** For a payment in a later month: the button is orange instead of green. */
+  early?: boolean;
 }) {
   const [paid, markPaid] = useOptimistic(false, () => true);
 
@@ -41,7 +44,7 @@ export function PayForm({
       ))}
       <button
         aria-label={ariaLabel}
-        className="flex items-center gap-1 rounded-full bg-mint px-3 py-1.5 text-xs font-bold text-white active:scale-95"
+        className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold text-white active:scale-95 ${early ? "bg-orange-500" : "bg-mint"}`}
       >
         <Check size={14} strokeWidth={3} /> {label}
       </button>

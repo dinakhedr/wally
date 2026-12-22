@@ -147,7 +147,7 @@ function PlanCard({ plan, currency, payable, today }: { plan: InstallmentStatus;
             </form>
           )}
           {payable && (
-            <PayForm action={payInstallment} fields={{ id: plan.id, seq: plan.nextSeq ?? "" }} label={`Pay ${monthName(plan.nextDue!)}`} />
+            <PayForm action={payInstallment} fields={{ id: plan.id, seq: plan.nextSeq ?? "" }} label={`Pay ${monthName(plan.nextDue!)}`} early={monthOf(plan.nextDue!) > monthOf(today)} />
           )}
         </div>
       </div>

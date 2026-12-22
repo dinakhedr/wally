@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { payInstallment } from "@/app/plans-actions";
 import { dueLabel, formatMoney, monthName, parseISODate } from "@/lib/format";
+import { monthOf } from "@/lib/plans";
 import type { InstallmentLine } from "@/lib/schedule";
 import { PayForm } from "./PayForm";
 import { StatusPill } from "./StatusPill";
@@ -22,7 +23,7 @@ export function InstallmentLineRow({ line, currency, today }: { line: Installmen
       </Link>
       <span className={`shrink-0 font-bold tabular-nums ${line.paid ? "text-muted" : ""}`}>{formatMoney(line.amount, currency)}</span>
       {line.payable && (
-        <PayForm action={payInstallment} fields={{ id: plan.id, seq: line.seq }} ariaLabel={`Pay ${plan.name} for ${monthName(line.date)}`} />
+        <PayForm action={payInstallment} fields={{ id: plan.id, seq: line.seq }} ariaLabel={`Pay ${plan.name} for ${monthName(line.date)}`} early={monthOf(line.date) > monthOf(today)} />
       )}
     </li>
   );
