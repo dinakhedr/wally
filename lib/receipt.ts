@@ -162,48 +162,69 @@ export function chargeFromPct(kind: "service" | "tax", pct: number, lines: Line[
   return Math.round(base * pct) / 100;
 }
 
-/** Plain-text summary, for sending to the people you split with. */
+export type SplitItem = { kind: LineKind; name: string; amount: number; person_ids: string[]; quantity?: number | null; person_units?: number[] | null };
+
+/** One person's part of a receipt: their total, and the lines that add up to it. */
+export type SplitPart = { person_id: string; name: string; amount: number; rows: { label: string; amount: number }[] };
+
+/** A receipt ready to share, as a picture or as text. */
+export type SplitSummary = { title: string; date: string; currency: string; total: number; parts: SplitPart[] };
+
 /**
- * The text "Share the split" sends: each person's total, then the items they
- * had (a shared item shows their part of it), then their part of service,
- * tax and the other charges, so each person's lines add up to their total.
+ * Each person's total, then the items they had (a shared item shows their part
+ * of it), then their part of service, tax and the other charges, so each
+ * person's lines add up to their total. People who owe nothing are left out.
  */
-export function summaryText(opts: {
-  vendor: string | null;
-  date: string;
-  currency: string;
-  shares: Share[];
-  total: number;
-  items?: { kind: LineKind; name: string; amount: number; person_ids: string[]; quantity?: number | null; person_units?: number[] | null }[];
-}) {
-  const money = (n: number) => `${opts.currency} ${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const plain = (n: number) => n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const lines = (opts.items ?? []).filter((l) => l.kind === "item");
-  const people = opts.shares.filter((s) => s.amount !== 0);
-  const blocks = people.map((s) => {
-    const head = `${s.name}: ${money(s.amount)}`;
-    if (!lines.length) return head;
-    const rows: string[] = [];
-    let itemsCents = 0;
-    for (const l of lines) {
-      const { ids, weights, byUnits } = itemWeights(l.person_ids, l.person_units, (id) => opts.shares.some((x) => x.person_id === id));
-      const at = ids.indexOf(s.person_id);
-      if (at < 0) continue;
-      const part = apportion(cents(l.amount), weights)[at];
-      if (part === 0 && byUnits) continue;
-      itemsCents += part;
-      const qty = Number(l.quantity ?? 1);
-      const label =
-        byUnits && ids.length > 1
-          ? ` (${formatQty(weights[at])} of ${formatQty(qty)})`
-          : `${qty > 1 ? ` ×${formatQty(qty)}` : ""}${ids.length > 1 ? ` (shared by ${ids.length})` : ""}`;
-      rows.push(`• ${l.name}${label}: ${plain(part / 100)}`);
-    }
-    const rest = cents(s.amount) - itemsCents;
-    if (rest !== 0) rows.push(`• Service, tax and other charges: ${plain(rest / 100)}`);
-    return [head, ...rows].join("\n");
-  });
-  return [`${opts.vendor || "Receipt"} · ${opts.date}`, ...blocks, `Total: ${money(opts.total)}`].join(lines.length ? "\n\n" : "\n");
+export function splitParts(shares: Share[], items: SplitItem[]): SplitPart[] {
+  const lines = items.filter((l) => l.kind === "item");
+  return shares
+    .filter((s) => s.amount !== 0)
+    .map((s) => {
+      const rows: SplitPart["rows"] = [];
+      if (!lines.length) return { ...s, rows };
+      let itemsCents = 0;
+      for (const l of lines) {
+        const { ids, weights, byUnits } = itemWeights(l.person_ids, l.person_units, (id) => shares.some((x) => x.person_id === id));
+        const at = ids.indexOf(s.person_id);
+        if (at < 0) continue;
+        const part = apportion(cents(l.amount), weights)[at];
+        if (part === 0 && byUnits) continue;
+        itemsCents += part;
+        const qty = Number(l.quantity ?? 1);
+        const detail =
+          byUnits && ids.length > 1
+            ? ` (${formatQty(weights[at])} of ${formatQty(qty)})`
+            : `${qty > 1 ? ` ×${formatQty(qty)}` : ""}${ids.length > 1 ? ` (shared by ${ids.length})` : ""}`;
+        rows.push({ label: `${l.name}${detail}`, amount: part / 100 });
+      }
+      const rest = cents(s.amount) - itemsCents;
+      if (rest !== 0) rows.push({ label: "Service, tax and other charges", amount: rest / 100 });
+      return { ...s, rows };
+    });
+}
+
+/** "1,095.00", as amounts are written in shared messages. */
+export const plainAmount = (n: number) => n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** The line between people in the full message. */
+export const MESSAGE_DIVIDER = "──────────────";
+
+/** WhatsApp shows text between stars in bold, so stars inside the text itself are dropped. */
+const bold = (text: string) => `*${text.replace(/\*/g, "").trim()}*`;
+
+export const partHeading = (p: SplitPart, currency: string) => `${p.name}: ${currency} ${plainAmount(p.amount)}`;
+export const partRow = (r: SplitPart["rows"][number]) => `• ${r.label}: ${plainAmount(r.amount)}`;
+
+/** The message for one person: only their own total and items. */
+export function personMessage(s: SplitSummary, p: SplitPart) {
+  const head = `${bold(partHeading(p, s.currency))}\n${s.title} · ${s.date}`;
+  return p.rows.length ? `${head}\n\n${p.rows.map(partRow).join("\n")}` : head;
+}
+
+/** The message with everyone: a bold total for each person, and a line between people. */
+export function fullMessage(s: SplitSummary) {
+  const blocks = s.parts.map((p) => [bold(partHeading(p, s.currency)), ...p.rows.map(partRow)].join("\n"));
+  return [`${s.title} · ${s.date}`, ...blocks, bold(`Total: ${s.currency} ${plainAmount(s.total)}`)].join(`\n${MESSAGE_DIVIDER}\n`);
 }
 
 /**
@@ -211,18 +232,18 @@ export function summaryText(opts: {
  * (you first), so the same person keeps the same colour everywhere.
  * Class names are written out in full so Tailwind keeps them.
  */
-// Literal class names so Tailwind picks them up. The first five are the automatic cycle.
+// Literal class names so Tailwind picks them up; hex is for the shared picture. The first five are the automatic cycle.
 export const PERSON_COLORS = {
-  sky: { label: "Blue", solid: "bg-sky text-white", dot: "bg-sky", text: "text-sky" },
-  coral: { label: "Coral", solid: "bg-coral text-white", dot: "bg-coral", text: "text-coral" },
-  mint: { label: "Green", solid: "bg-mint text-white", dot: "bg-mint", text: "text-mint-ink" },
-  violet: { label: "Purple", solid: "bg-violet text-white", dot: "bg-violet", text: "text-violet" },
-  sun: { label: "Yellow", solid: "bg-sun text-ink", dot: "bg-sun", text: "text-sun" },
-  pink: { label: "Pink", solid: "bg-pink-500 text-white", dot: "bg-pink-500", text: "text-pink-500" },
-  orange: { label: "Orange", solid: "bg-orange-500 text-white", dot: "bg-orange-500", text: "text-orange-500" },
-  teal: { label: "Teal", solid: "bg-teal-500 text-white", dot: "bg-teal-500", text: "text-teal-600" },
-  indigo: { label: "Indigo", solid: "bg-indigo-500 text-white", dot: "bg-indigo-500", text: "text-indigo-500" },
-  slate: { label: "Grey", solid: "bg-slate-500 text-white", dot: "bg-slate-500", text: "text-slate-500" },
+  sky: { label: "Blue", hex: "#2f9bf0", solid: "bg-sky text-white", dot: "bg-sky", text: "text-sky" },
+  coral: { label: "Coral", hex: "#ff6b5e", solid: "bg-coral text-white", dot: "bg-coral", text: "text-coral" },
+  mint: { label: "Green", hex: "#16b886", solid: "bg-mint text-white", dot: "bg-mint", text: "text-mint-ink" },
+  violet: { label: "Purple", hex: "#6d4aff", solid: "bg-violet text-white", dot: "bg-violet", text: "text-violet" },
+  sun: { label: "Yellow", hex: "#f5a524", solid: "bg-sun text-ink", dot: "bg-sun", text: "text-sun" },
+  pink: { label: "Pink", hex: "#f6339a", solid: "bg-pink-500 text-white", dot: "bg-pink-500", text: "text-pink-500" },
+  orange: { label: "Orange", hex: "#ff6900", solid: "bg-orange-500 text-white", dot: "bg-orange-500", text: "text-orange-500" },
+  teal: { label: "Teal", hex: "#00bba7", solid: "bg-teal-500 text-white", dot: "bg-teal-500", text: "text-teal-600" },
+  indigo: { label: "Indigo", hex: "#615fff", solid: "bg-indigo-500 text-white", dot: "bg-indigo-500", text: "text-indigo-500" },
+  slate: { label: "Grey", hex: "#62748e", solid: "bg-slate-500 text-white", dot: "bg-slate-500", text: "text-slate-500" },
 } as const;
 
 export type PersonColorKey = keyof typeof PERSON_COLORS;
