@@ -7,9 +7,9 @@ import { BackHeader } from "@/components/forms/BackHeader";
 import { Toast } from "@/components/Toast";
 import { getProfile } from "@/lib/data";
 import { formatMoney, parseISODate } from "@/lib/format";
-import { LINE_LABEL, formatQty, hasUnits, personColors, summaryText, type LineKind } from "@/lib/receipt";
+import { LINE_LABEL, formatQty, hasUnits, personColors, splitParts, type LineKind } from "@/lib/receipt";
 import { requireUser } from "@/lib/supabase/server";
-import { CopySummary } from "./CopySummary";
+import { ShareSplit } from "./ShareSplit";
 
 type Item = {
   id: string;
@@ -40,6 +40,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   const total = Number(receipt.total);
   const shares = ((receipt.shares ?? []) as { person_id: string; name: string; amount: number }[]).map((s) => ({ ...s, amount: Number(s.amount) }));
   const colorOf = personColors((peopleRows ?? []) as { id: string; color?: string | null }[]);
+  const meId = ((peopleRows ?? []) as { id: string; is_me: boolean }[]).find((p) => p.is_me)?.id ?? null;
   const nameOf = new Map(shares.map((s) => [s.person_id, s.name]));
   const items = ((itemRows ?? []) as Item[]).map((i) => ({
     ...i,
@@ -109,7 +110,11 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       </section>
 
       <div className="mt-3">
-        <CopySummary text={summaryText({ vendor: receipt.vendor_name, date: dateText, currency, shares, total, items })} />
+        <ShareSplit
+          summary={{ title: receipt.vendor_name || type?.name || "Receipt", date: dateText, currency, total, parts: splitParts(shares, items) }}
+          colors={Object.fromEntries(shares.map((s) => [s.person_id, { dot: colorOf(s.person_id).dot, hex: colorOf(s.person_id).hex }]))}
+          meId={meId}
+        />
       </div>
 
       <section className="mt-3 rounded-3xl bg-card px-4 pb-2 pt-3 ring-1 ring-line">

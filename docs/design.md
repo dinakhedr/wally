@@ -74,7 +74,18 @@ The third tab on Add, in blue (sky):
   and fees are split equally.
 - Saving keeps the receipt (Settings → Receipts, or `/receipts`) and adds
   **your share** as one expense. Each receipt has a "Share the split" button
-  with a plain-text summary.
+  that opens a menu with three choices:
+  - **Picture**: an image drawn on the device (`lib/split-picture.ts`), with
+    everyone's total or, with "With items", what each person had too. Save or
+    share it. It always uses the light colours.
+  - **A message for each person**: one Send button per friend, with only their
+    own total and items. A tick shows who it was shared with, until the screen
+    is left. There is nothing to send for your own share.
+  - **Full message**: everyone in one text, with a line between people. Copy or
+    share it.
+  - Totals in messages are written as `*Rana: EGP 385.00*`, which WhatsApp shows
+    in bold; apps without that show the stars.
+  - Where the browser can't open a share sheet, Share copies instead.
 
 ### Activity ✅
 - One list for expenses and income, grouped by day with day totals.
