@@ -313,7 +313,7 @@ function ReceiptEditor({
     if (!res.vendor) return setError(res.error ?? "Couldn’t add the vendor.");
     const v = { ...res.vendor, last_used_at: null };
     setVendors((list) => (list.some((x) => x.id === v.id) ? list : [...list, v]));
-    setVendor(v.name);
+    applyVendor(v);
     setNewVendor("");
     setAddingVendor(false);
     setError(null);
@@ -325,7 +325,19 @@ function ReceiptEditor({
       return;
     }
     setAddingVendor(false);
-    setVendor(value);
+    const known = vendors.find((v) => v.name === value);
+    if (known) applyVendor(known);
+    else setVendor(value);
+  }
+
+  /** Puts a saved vendor on the receipt, with its own type and the category that type files your share under. */
+  function applyVendor(v: Pick<Vendor, "name" | "type_id">) {
+    setVendor(v.name);
+    const t = setup.types.find((x) => x.id === v.type_id);
+    if (!t) return; // no type of its own: keep what's picked
+    setTypeId(t.id);
+    setCategoryId(categories.some((c) => c.id === t.category_id) ? t.category_id : null);
+    setCategoryTouched(false);
   }
 
   // ── Type ──
@@ -430,7 +442,12 @@ function ReceiptEditor({
           units: null,
         })),
       );
-      if (r.vendor && !vendor) setVendor(r.vendor.slice(0, 60));
+      if (r.vendor && !vendor) {
+        const name = r.vendor.trim().slice(0, 60);
+        const known = vendors.find((v) => v.name.toLowerCase() === name.toLowerCase());
+        if (known && !categoryTouched) applyVendor(known);
+        else setVendor(known?.name ?? name);
+      }
       // The date always comes from the date picker, never from the receipt.
 
       // Charges printed on the receipt are used as printed.

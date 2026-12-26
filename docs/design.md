@@ -55,6 +55,8 @@ The third tab on Add, in blue (sky):
   categories. Each type has a name and the expense category your share is
   filed under.
 - **Shop / vendor** field that offers the vendors you've saved or used.
+  Picking a vendor loads its own receipt type, and the category that type
+  files your share under into "Save my share as". You can still change it.
 - **Screenshots**: upload one or more (up to 6). Wally reads the items,
   delivery, service, tax, tip, fees, discount and total with an AI model
   through the Vercel AI Gateway (`app/api/receipts/read`). Screenshots are
