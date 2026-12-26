@@ -21,7 +21,7 @@ const TILE = "flex min-w-0 flex-col items-center gap-1 rounded-2xl px-0.5 pb-1.5
 /**
  * Compact picker for the Add screens: small round icons in a 5-column grid with a short
  * name under each, in place of the large two-column rows. Used for expense and income
- * categories, and for receipt types.
+ * categories.
  */
 export function QuickPicker({
   title,

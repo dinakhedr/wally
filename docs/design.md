@@ -50,13 +50,16 @@ Layout A (see `docs/mockups/add-layouts.html`), full screen, no scrolling:
 
 ### Receipt split (new)
 The third tab on Add, in blue (sky):
-- **Receipt type** chips (starter list: Grocery, Cafe & Restaurant,
-  Shopping, Pharmacy), editable in Settings → Receipts like
+- **Receipt types** (starter list: Grocery, Cafe & Restaurant,
+  Shopping, Pharmacy) are editable in Settings → Receipts like
   categories. Each type has a name and the expense category your share is
-  filed under.
+  filed under. The type belongs to the vendor, so the receipt screen has no
+  type row.
 - **Shop / vendor** field that offers the vendors you've saved or used.
   Picking a vendor loads its own receipt type, and the category that type
   files your share under into "Save my share as". You can still change it.
+  "+ Add a new vendor" asks for the name and its receipt type. When screenshots
+  name a vendor that isn't saved yet, that box opens with the name filled in.
 - **Screenshots**: upload one or more (up to 6). Wally reads the items,
   delivery, service, tax, tip, fees, discount and total with an AI model
   through the Vercel AI Gateway (`app/api/receipts/read`). Screenshots are

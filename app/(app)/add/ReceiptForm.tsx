@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState, useTransition } from "react";
-import { CalendarDays, ChevronDown, ImagePlus, List, LoaderCircle, Minus, Plus, ScanText, Settings2, Trash2, UserPlus, X } from "lucide-react";
+import { CalendarDays, ChevronDown, ImagePlus, List, LoaderCircle, Minus, Plus, ScanText, Trash2, UserPlus, X } from "lucide-react";
 import { addPerson, addVendor, saveReceipt, updateReceipt } from "@/app/receipt-actions";
 import { AddTabs } from "@/components/AddTabs";
-import { QUICK_SLOTS, QuickPicker } from "@/components/QuickPicker";
 import { formatMoney, parseISODate, toISODate } from "@/lib/format";
 import {
   DEFAULT_SERVICE_PCT,
@@ -44,6 +43,9 @@ type Charge = {
   personIds: string[];
 };
 type Shot = { key: number; file: File; url: string };
+
+/** Shown inside the new vendor box, next to the type list. */
+const NEEDS_TYPE = "Pick a receipt type for this vendor.";
 
 let nextKey = 1;
 const key = () => nextKey++;
@@ -204,11 +206,10 @@ function ReceiptEditor({
   const [people, setPeople] = useState<SplitPerson[]>(setup.people.filter((p) => !p.archived || initial?.peopleIds.includes(p.id)));
   const me = people.find((p) => p.is_me) ?? null;
 
-  const [typeId, setTypeId] = useState<string | null>(initial ? initial.typeId : types[0]?.id ?? null);
-  const type = types.find((t) => t.id === typeId) ?? null;
+  const [typeId, setTypeId] = useState<string | null>(initial?.typeId ?? null); // comes from the vendor
   const [vendor, setVendor] = useState(initial?.vendorName ?? "");
   const [date, setDate] = useState(initial?.date ?? today);
-  const [categoryId, setCategoryId] = useState<string | null>(initial ? initial.categoryId ?? type?.category_id ?? null : type?.category_id ?? null);
+  const [categoryId, setCategoryId] = useState<string | null>(initial ? initial.categoryId ?? types.find((t) => t.id === initial.typeId)?.category_id ?? null : null);
   const [categoryTouched, setCategoryTouched] = useState(!!initial);
   const [note, setNote] = useState(initial?.note ?? "");
 
@@ -237,6 +238,7 @@ function ReceiptEditor({
 
   const [vendors, setVendors] = useState<Vendor[]>(setup.vendors);
   const [newVendor, setNewVendor] = useState("");
+  const [newVendorType, setNewVendorType] = useState("");
   const [addingVendor, setAddingVendor] = useState(false);
   const [vendorBusy, setVendorBusy] = useState(false);
   const [newPerson, setNewPerson] = useState("");
@@ -304,48 +306,69 @@ function ReceiptEditor({
     setError(null);
   }
 
+  // ── Vendor ──
+  /** The receipt takes its type from the vendor, and the category that type files your share under. */
+  function applyType(id: string | null) {
+    const t = setup.types.find((x) => x.id === id) ?? null;
+    setTypeId(t?.id ?? null);
+    if (t) {
+      setCategoryId(categories.some((c) => c.id === t.category_id) ? t.category_id : null);
+      setCategoryTouched(false);
+    } else if (!categoryTouched) setCategoryId(null);
+  }
+
+  function applyVendor(v: Pick<Vendor, "name" | "type_id">) {
+    setVendor(v.name);
+    applyType(v.type_id);
+  }
+
+  function pickVendor(value: string) {
+    if (value === "__new") return openNewVendor("");
+    setAddingVendor(false);
+    applyVendor({ name: value, type_id: vendors.find((v) => v.name === value)?.type_id ?? null });
+  }
+
+  /** What the receipt had before the new vendor box opened, for Cancel. */
+  const beforeNew = useRef({ typeId, categoryId, categoryTouched });
+
+  function openNewVendor(name: string) {
+    beforeNew.current = { typeId, categoryId, categoryTouched };
+    applyType(null); // the last vendor's type doesn't carry over to the new one
+    setNewVendor(name);
+    setNewVendorType("");
+    setAddingVendor(true);
+  }
+
+  function pickNewVendorType(id: string) {
+    setNewVendorType(id);
+    setError(null);
+    applyType(id || null);
+  }
+
+  /** Closes the new vendor box and goes back to the vendor picked before it. */
+  function cancelNewVendor() {
+    setAddingVendor(false);
+    setNewVendor("");
+    setError(null);
+    setTypeId(beforeNew.current.typeId);
+    setCategoryId(beforeNew.current.categoryId);
+    setCategoryTouched(beforeNew.current.categoryTouched);
+  }
+
   async function submitVendor() {
     const name = newVendor.trim();
-    if (!name) return;
+    if (!name || vendorBusy) return;
+    if (types.length && !newVendorType) return setError(NEEDS_TYPE);
     setVendorBusy(true);
-    const res = await addVendor(name, typeId);
+    const res = await addVendor(name, newVendorType || null);
     setVendorBusy(false);
     if (!res.vendor) return setError(res.error ?? "Couldn’t add the vendor.");
     const v = { ...res.vendor, last_used_at: null };
-    setVendors((list) => (list.some((x) => x.id === v.id) ? list : [...list, v]));
+    setVendors((list) => [...list.filter((x) => x.id !== v.id), v]);
     applyVendor(v);
     setNewVendor("");
     setAddingVendor(false);
     setError(null);
-  }
-
-  function pickVendor(value: string) {
-    if (value === "__new") {
-      setAddingVendor(true);
-      return;
-    }
-    setAddingVendor(false);
-    const known = vendors.find((v) => v.name === value);
-    if (known) applyVendor(known);
-    else setVendor(value);
-  }
-
-  /** Puts a saved vendor on the receipt, with its own type and the category that type files your share under. */
-  function applyVendor(v: Pick<Vendor, "name" | "type_id">) {
-    setVendor(v.name);
-    const t = setup.types.find((x) => x.id === v.type_id);
-    if (!t) return; // no type of its own: keep what's picked
-    setTypeId(t.id);
-    setCategoryId(categories.some((c) => c.id === t.category_id) ? t.category_id : null);
-    setCategoryTouched(false);
-  }
-
-  // ── Type ──
-  const [showAllTypes, setShowAllTypes] = useState(false);
-  function pickType(id: string) {
-    setTypeId(id);
-    const t = types.find((x) => x.id === id);
-    if (!categoryTouched) setCategoryId(t?.category_id ?? null);
   }
 
   // ── Items ──
@@ -446,7 +469,11 @@ function ReceiptEditor({
         const name = r.vendor.trim().slice(0, 60);
         const known = vendors.find((v) => v.name.toLowerCase() === name.toLowerCase());
         if (known && !categoryTouched) applyVendor(known);
-        else setVendor(known?.name ?? name);
+        else {
+          setVendor(known?.name ?? name);
+          // A vendor you haven't saved yet: offer to add it with its type.
+          if (!known) openNewVendor(name);
+        }
       }
       // The date always comes from the date picker, never from the receipt.
 
@@ -484,7 +511,9 @@ function ReceiptEditor({
     if (unitsOff.length) return setError(`Units for ${unitsOff[0].name || "an item"} don’t add up to its quantity.`);
     if (myShare > 0 && !categoryId) return setError("Pick a category for your share.");
     startSaving(async () => {
-      const payload = { typeId, vendorName: vendor, date, categoryId, note, peopleIds: onReceipt, lines };
+      // A new vendor still in its box is saved with the receipt.
+      const vendorName = (addingVendor && newVendor.trim()) || vendor;
+      const payload = { typeId, vendorName, date, categoryId, note, peopleIds: onReceipt, lines };
       const res = initial ? await updateReceipt(initial.id, payload) : await saveReceipt(payload);
       if (res?.error) setError(res.error);
     });
@@ -497,7 +526,6 @@ function ReceiptEditor({
   })();
   const dateText =
     date === today ? "Today" : date === yesterday ? "Yesterday" : parseISODate(date).toLocaleDateString("en", { day: "numeric", month: "short" });
-  const vendorOptions = [...vendors].sort((a, b) => Number(b.type_id === typeId) - Number(a.type_id === typeId));
   const totalOff = readTotal != null && Math.abs(readTotal - split.total) >= 0.5;
 
   const chip = (selected: boolean, personId: string) =>
@@ -580,36 +608,7 @@ function ReceiptEditor({
 
   return (
     <Shell editing={initial?.id}>
-      {/* Type: small round icons, 5 across, same as the expense and income categories */}
-      <div className="mt-4">
-        <QuickPicker
-          title="Receipt type"
-          options={types.map((t) => ({ id: t.id, name: t.name, emoji: t.emoji, color: "sky" as const }))}
-          selectedId={typeId}
-          onPick={pickType}
-          onMore={types.length > QUICK_SLOTS ? () => setShowAllTypes((v) => !v) : undefined}
-          action={{ href: "/settings/receipts", label: "Edit", icon: <Settings2 size={14} /> }}
-          accent="sky"
-          empty="No types yet. Tap Edit to add one."
-        />
-        {showAllTypes && (
-          <div className="mt-2 flex flex-wrap gap-1.5 rounded-3xl bg-card p-2 ring-1 ring-line">
-            {types.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => (pickType(t.id), setShowAllTypes(false))}
-                aria-pressed={t.id === typeId}
-                className={`flex items-center gap-1.5 rounded-2xl px-3 py-2 text-sm font-bold ${t.id === typeId ? "bg-sky-soft ring-2 ring-sky" : "bg-card-2"}`}
-              >
-                <span aria-hidden>{t.emoji}</span> {t.name}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <section className="mt-3 rounded-3xl bg-card p-3 ring-1 ring-line">
+      <section className="mt-4 rounded-3xl bg-card p-3 ring-1 ring-line">
         {/* Shop + date */}
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
@@ -620,12 +619,12 @@ function ReceiptEditor({
               className={`w-full appearance-none truncate rounded-2xl bg-card-2 py-2.5 pl-4 pr-9 outline-none focus:ring-2 focus:ring-sky ${vendor || addingVendor ? "" : "text-muted"}`}
             >
               <option value="">Choose a vendor</option>
-              {vendorOptions.map((v) => (
+              {vendors.map((v) => (
                 <option key={v.id} value={v.name}>
                   {v.name}
                 </option>
               ))}
-              {vendor && !vendorOptions.some((v) => v.name === vendor) && <option value={vendor}>{vendor}</option>}
+              {vendor && !vendors.some((v) => v.name === vendor) && <option value={vendor}>{vendor}</option>}
               <option value="__new">+ Add a new vendor</option>
             </select>
             <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -636,24 +635,45 @@ function ReceiptEditor({
           </label>
         </div>
         {addingVendor && (
-          <div className="mt-2 flex gap-2">
-            <input
-              autoFocus
-              value={newVendor}
-              maxLength={60}
-              onChange={(e) => setNewVendor(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), submitVendor())}
-              placeholder="Vendor name, e.g. Carrefour"
-              aria-label="New vendor name"
-              className="min-w-0 flex-1 rounded-2xl bg-card-2 px-4 py-2.5 outline-none placeholder:text-muted focus:ring-2 focus:ring-sky"
-            />
-            <button type="button" onClick={submitVendor} disabled={vendorBusy} className="rounded-2xl bg-sky px-4 text-sm font-bold text-white disabled:opacity-60">
-              {vendorBusy ? "Adding…" : "Add"}
-            </button>
-            <button type="button" onClick={() => (setAddingVendor(false), setNewVendor(""))} aria-label="Cancel" className="px-1 text-muted">
-              <X size={18} />
-            </button>
-          </div>
+          <>
+            <div className="mt-2 flex gap-2">
+              <input
+                autoFocus={!newVendor}
+                value={newVendor}
+                maxLength={60}
+                onChange={(e) => setNewVendor(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), submitVendor())}
+                placeholder="Vendor name, e.g. Carrefour"
+                aria-label="New vendor name"
+                className="min-w-0 flex-1 rounded-2xl bg-card-2 px-4 py-2.5 outline-none placeholder:text-muted focus:ring-2 focus:ring-sky"
+              />
+              <button type="button" onClick={cancelNewVendor} aria-label="Cancel" className="px-1 text-muted">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="mt-2 flex gap-2">
+              <div className="relative min-w-0 flex-1">
+                <select
+                  value={newVendorType}
+                  onChange={(e) => pickNewVendorType(e.target.value)}
+                  aria-label="Receipt type"
+                  className={`w-full appearance-none truncate rounded-2xl bg-card-2 py-2.5 pl-4 pr-9 outline-none focus:ring-2 focus:ring-sky ${newVendorType ? "" : "text-muted"}`}
+                >
+                  <option value="">Receipt type</option>
+                  {types.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.emoji} {t.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
+              </div>
+              <button type="button" onClick={submitVendor} disabled={vendorBusy} className="rounded-2xl bg-sky px-4 text-sm font-bold text-white disabled:opacity-60">
+                {vendorBusy ? "Adding…" : "Add"}
+              </button>
+            </div>
+            {error === NEEDS_TYPE && <p className="mt-2 px-1 text-xs font-semibold text-coral">{error}</p>}
+          </>
         )}
       </section>
 
@@ -960,12 +980,12 @@ function ReceiptEditor({
         />
       </section>
 
-      {error && <p className="mt-3 text-center text-sm font-semibold text-coral">{error}</p>}
+      {error && error !== NEEDS_TYPE && <p className="mt-3 text-center text-sm font-semibold text-coral">{error}</p>}
 
       <button
         type="button"
         onClick={save}
-        disabled={saving || reading}
+        disabled={saving || reading || vendorBusy}
         className="mb-4 mt-3 w-full rounded-2xl bg-sky py-4 text-lg font-bold text-white shadow-lg shadow-sky/30 transition active:scale-[.98] disabled:opacity-60"
       >
         {saving ? "Saving…" : initial ? "Save changes" : "Save receipt"}

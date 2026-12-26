@@ -115,7 +115,14 @@ export async function addVendor(rawName: string, typeId: string | null): Promise
   if (!name) return { error: "Type a vendor name." };
 
   const { data: existing } = await supabase.from("receipt_vendors").select("id, name, type_id").ilike("name", escapeLike(name)).maybeSingle();
-  if (existing) return { vendor: existing };
+  if (existing) {
+    // Already on the list: keep its own type, or give it this one if it has none.
+    if (!existing.type_id && typeId) {
+      const { error } = await supabase.from("receipt_vendors").update({ type_id: typeId }).eq("id", existing.id);
+      if (!error) existing.type_id = typeId;
+    }
+    return { vendor: existing };
+  }
   const { data, error } = await supabase
     .from("receipt_vendors")
     .insert({ name, type_id: typeId || null })
