@@ -956,7 +956,7 @@ function ReceiptEditor({
           ))}
         </ul>
         {readTotal != null && (
-          <p className={`mt-2 text-xs font-semibold ${totalOff ? "text-sun" : "text-mint-ink"}`}>
+          <p className={`mt-2 text-xs font-semibold ${totalOff ? "text-coral" : "text-mint-ink"}`}>
             {totalOff ? `The receipt says ${formatMoney(readTotal, currency)}. Check the items and charges.` : "Matches the receipt’s total."}
           </p>
         )}
