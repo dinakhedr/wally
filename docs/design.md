@@ -62,8 +62,12 @@ The third tab on Add, in blue (sky):
   name a vendor that isn't saved yet, that box opens with the name filled in.
 - **Screenshots**: upload one or more (up to 6). Wally reads the items,
   delivery, service, tax, tip, fees, discount and total with an AI model
-  through the Vercel AI Gateway (`app/api/receipts/read`). Screenshots are
-  not stored. Items can also be typed by hand.
+  (`lib/read-receipt.ts`): Google Gemini directly when `GEMINI_API_KEY` is
+  set, otherwise the Vercel AI Gateway. If the main Gemini model is slow (30
+  seconds), busy, over its limit or fails, a lighter one takes over. If reading
+  still fails, the reason and what to do next show under **Read items**: took
+  too long, AI busy, limit reached, key refused, no items found, no internet,
+  signed out. Screenshots are not stored. Items can also be typed by hand.
 - **People**: you ("Me") plus anyone you add (e.g. Rana), kept in
   Settings → Receipts → People. Each item is ticked for one or more people
   (split equally among them); it starts on you.

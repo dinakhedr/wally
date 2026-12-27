@@ -142,6 +142,14 @@ async function shrink(file: File): Promise<Blob> {
   }
 }
 
+/** Why reading failed when the server didn't send its own explanation. */
+function readFailure(res: Response): string {
+  if (res.redirected) return "You’ve been signed out. Sign in again, then read the receipt.";
+  if (res.status === 413) return "Those photos are too large together. Remove one, then tap Read items again.";
+  if (res.status === 504) return "Reading took too long and was stopped. Tap Read items to try again.";
+  return `Something went wrong in Wally while reading this receipt (error ${res.status}). Tap Read items to try again.`;
+}
+
 export function ReceiptForm({
   setup,
   categories,
@@ -233,6 +241,7 @@ function ReceiptEditor({
   const [readTotal, setReadTotal] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -428,6 +437,7 @@ function ReceiptEditor({
       .map((file) => ({ key: key(), file, url: URL.createObjectURL(file) }));
     setShots((list) => [...list, ...next].slice(0, 6));
     setMessage(null);
+    setReadError(null);
   }
 
   async function readShots() {
@@ -435,13 +445,16 @@ function ReceiptEditor({
     if (items.length && !confirm("Replace the items you’ve added with the ones read from the screenshots?")) return;
     setReading(true);
     setError(null);
+    setReadError(null);
     setMessage(null);
     try {
       const body = new FormData();
       for (const s of shots) body.append("images", await shrink(s.file), `receipt-${s.key}.jpg`);
-      const res = await fetch("/api/receipts/read", { method: "POST", body });
+      const res = await fetch("/api/receipts/read", { method: "POST", body }).catch(() => {
+        throw new Error("The photo didn’t reach Wally. Check your internet, then tap Read items again.");
+      });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json.reading) throw new Error(json.error ?? "Couldn’t read that receipt. You can add the items by hand.");
+      if (!res.ok || !json.reading) throw new Error(json.error ?? readFailure(res));
       const r = json.reading as {
         vendor: string | null;
         items: { name: string; quantity: number | null; amount: number }[];
@@ -453,7 +466,7 @@ function ReceiptEditor({
         discount: number | null;
         total: number | null;
       };
-      if (!r.items?.length) throw new Error("No items found in those screenshots. You can add them by hand.");
+      if (!r.items?.length) throw new Error("The photo was read, but no items were found in it. Make sure the item names and prices are in the picture and in focus.");
 
       setItems(
         r.items.map((it) => ({
@@ -496,7 +509,7 @@ function ReceiptEditor({
       setReadTotal(r.total ?? null);
       setMessage(`Found ${r.items.length} item${r.items.length === 1 ? "" : "s"}. Check them, then tick who each one is for.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn’t read that receipt.");
+      setReadError(e instanceof Error ? e.message : "Couldn’t read that receipt.");
     } finally {
       setReading(false);
     }
@@ -719,6 +732,11 @@ function ReceiptEditor({
           )}
         </div>
         {message && <p className="mt-2 px-1 text-xs font-semibold text-sky">{message}</p>}
+        {readError && (
+          <p role="alert" className="mt-2 px-1 text-sm font-semibold text-coral">
+            {readError}
+          </p>
+        )}
       </section>
 
       {/* People */}
