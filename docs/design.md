@@ -67,7 +67,12 @@ The third tab on Add, in blue (sky):
   seconds), busy, over its limit or fails, a lighter one takes over. If reading
   still fails, the reason and what to do next show under **Read items**: took
   too long, AI busy, limit reached, key refused, no items found, no internet,
-  signed out. Screenshots are not stored. Items can also be typed by hand.
+  signed out. A discount printed under an item (خصم) comes off that item, so
+  only the people on it benefit. The item shows the price after the discount,
+  with "Before … · Discount …" in small text under it (on this screen only, not
+  saved with the receipt), and the "Found … items" message says how much
+  came off; a discount on the whole receipt stays a Discount charge. Screenshots
+  are not stored. Items can also be typed by hand.
 - **People**: you ("Me") plus anyone you add (e.g. Rana), kept in
   Settings → Receipts → People. Each item is ticked for one or more people
   (split equally among them); it starts on you.

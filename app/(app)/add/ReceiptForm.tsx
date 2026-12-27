@@ -25,7 +25,9 @@ import type { Category } from "@/lib/types";
 type Item = {
   key: number;
   name: string;
-  amount: string; // line total
+  amount: string; // line total, after the item's own discount
+  /** Line total before that discount, when the receipt printed one. Shown only, not saved. */
+  before?: number | null;
   qty: number;
   personIds: string[];
   /** Units each ticked person had; null splits the item equally. */
@@ -457,7 +459,8 @@ function ReceiptEditor({
       if (!res.ok || !json.reading) throw new Error(json.error ?? readFailure(res));
       const r = json.reading as {
         vendor: string | null;
-        items: { name: string; quantity: number | null; amount: number }[];
+        items: { name: string; quantity: number | null; amount: number; before?: number | null }[];
+        itemDiscounts?: { count: number; total: number };
         delivery: number | null;
         service: number | null;
         tax: number | null;
@@ -473,6 +476,7 @@ function ReceiptEditor({
           key: key(),
           name: it.name,
           amount: money2(it.amount),
+          before: it.before ?? null,
           qty: it.quantity && it.quantity > 0 ? Math.round(it.quantity * 1000) / 1000 : 1,
           personIds: defaultItemPeople(),
           units: null,
@@ -507,7 +511,9 @@ function ReceiptEditor({
         return [...next.filter((c) => !["fee", "discount"].includes(c.kind)), ...extra];
       });
       setReadTotal(r.total ?? null);
-      setMessage(`Found ${r.items.length} item${r.items.length === 1 ? "" : "s"}. Check them, then tick who each one is for.`);
+      const off = r.itemDiscounts;
+      const offNote = off?.count ? ` ${formatMoney(off.total, currency)} of discounts taken off ${off.count === 1 ? "1 item" : `${off.count} items`}.` : "";
+      setMessage(`Found ${r.items.length} item${r.items.length === 1 ? "" : "s"}.${offNote} Check them, then tick who each one is for.`);
     } catch (e) {
       setReadError(e instanceof Error ? e.message : "Couldn’t read that receipt.");
     } finally {
@@ -832,6 +838,11 @@ function ReceiptEditor({
                 </span>
                 <span className="tabular-nums">{i.qty !== 1 && num(i.amount) ? `× ${formatMoney(num(i.amount) / i.qty, currency)} each` : "Qty"}</span>
               </div>
+              {i.before != null && i.amount.trim() !== "" && i.before - num(i.amount) >= 0.005 && (
+                <p className="mt-1.5 text-xs text-muted tabular-nums">
+                  Before {formatMoney(i.before, currency)} · Discount {formatMoney(i.before - num(i.amount), currency)}
+                </p>
+              )}
               <div className="mt-2">
                 <PeopleChips ids={i.personIds} onToggle={(id) => toggleItemPerson(i.key, id)} />
               </div>
